@@ -1,0 +1,136 @@
+import { useEffect, useState } from "react";
+
+const API_BASE = "http://localhost:8000/backend/api";
+
+export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGray }) {
+  const [summary, setSummary] = useState({ total_users: 0, total_questions: 0, allowed_emails: [] });
+  const [msg, setMsg] = useState("");
+
+  // Form undang teman
+  const [newEmail, setNewEmail] = useState("");
+  const [inviteCode, setInviteCode] = useState("OTAKIN-2026");
+
+  // Form soal baru
+  const [topicId, setTopicId] = useState(2);
+  const [qText, setQText] = useState("");
+  const [optA, setOptA] = useState("");
+  const [optB, setOptB] = useState("");
+  const [optC, setOptC] = useState("");
+  const [optD, setOptD] = useState("");
+  const [correct, setCorrect] = useState("A");
+  const [explanation, setExplanation] = useState("");
+
+  async function loadSummary() {
+    try {
+      const res = await fetch(`${API_BASE}/admin.php?action=summary`);
+      const json = await res.json();
+      if (json.success) setSummary(json.data);
+    } catch {
+      setMsg("Gagal mengambil data admin.");
+    }
+  }
+
+  useEffect(() => {
+    loadSummary();
+  }, []);
+
+  async function tambahEmail(e) {
+    e.preventDefault();
+    const res = await fetch(`${API_BASE}/admin.php?action=add_email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: newEmail, role: "peserta", invite_code: inviteCode }),
+    });
+    const json = await res.json();
+    setMsg(json.message);
+    if (json.success) {
+      setNewEmail("");
+      loadSummary();
+    }
+  }
+
+  async function tambahSoal(e) {
+    e.preventDefault();
+    const res = await fetch(`${API_BASE}/admin.php?action=add_question`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic_id: Number(topicId),
+        difficulty: 1,
+        question_text: qText,
+        options: { A: optA, B: optB, C: optC, D: optD },
+        correct_option: correct,
+        explanation,
+        source: "manual",
+      }),
+    });
+    const json = await res.json();
+    setMsg(json.message);
+    if (json.success) {
+      setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setExplanation("");
+      loadSummary();
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className={cardCls}>
+        <h2 className="text-xl font-extrabold">🛠️ Ruang Admin</h2>
+        <p className={mutedCls}>
+          Total Peserta: <strong>{summary.total_users}</strong> · Total Bank Soal:{" "}
+          <strong>{summary.total_questions}</strong>
+        </p>
+        {msg && <div className="mt-3 rounded-xl bg-green-100 p-2.5 text-sm text-green-800">{msg}</div>}
+      </div>
+
+      {/* Undang Email Baru */}
+      <div className={cardCls}>
+        <h3 className="font-extrabold mb-2">Undang Email Baru (Allowlist)</h3>
+        <form onSubmit={tambahEmail}>
+          <input className={inputCls} type="email" placeholder="email.teman@gmail.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required />
+          <input className={inputCls} type="text" placeholder="Kode undangan" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} required />
+          <button type="submit" className="w-full rounded-xl bg-[#58CC02] py-2.5 font-extrabold text-white cursor-pointer">
+            + Tambah ke Daftar Tamu
+          </button>
+        </form>
+        <div className="mt-3 space-y-1 text-sm">
+          {summary.allowed_emails.map((a) => (
+            <div key={a.id} className="flex justify-between border-b border-slate-200 py-1">
+              <span>{a.email}</span>
+              <span className={mutedCls}>{a.role} · {a.invite_code}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Tambah Soal Baru */}
+      <div className={cardCls}>
+        <h3 className="font-extrabold mb-2">Tambah Soal Baru</h3>
+        <form onSubmit={tambahSoal}>
+          <select className={inputCls} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+            <option value={1}>TIU - Numerik Dasar</option>
+            <option value={2}>TWK - Pilar Negara & PKN</option>
+            <option value={3}>SAINS - Fisika & Kimia Dasar</option>
+            <option value={4}>PSIKOLOGI - Logika & Analogi</option>
+          </select>
+          <input className={inputCls} placeholder="Tulis pertanyaan..." value={qText} onChange={(e) => setQText(e.target.value)} required />
+          <input className={inputCls} placeholder="Pilihan A" value={optA} onChange={(e) => setOptA(e.target.value)} required />
+          <input className={inputCls} placeholder="Pilihan B" value={optB} onChange={(e) => setOptB(e.target.value)} required />
+          <input className={inputCls} placeholder="Pilihan C" value={optC} onChange={(e) => setOptC(e.target.value)} required />
+          <input className={inputCls} placeholder="Pilihan D" value={optD} onChange={(e) => setOptD(e.target.value)} required />
+          <select className={inputCls} value={correct} onChange={(e) => setCorrect(e.target.value)}>
+            <option value="A">Kunci: A</option>
+            <option value="B">Kunci: B</option>
+            <option value="C">Kunci: C</option>
+            <option value="D">Kunci: D</option>
+          </select>
+          <input className={inputCls} placeholder="Pembahasan singkat & gampang" value={explanation} onChange={(e) => setExplanation(e.target.value)} required />
+          <button type="submit" className="w-full rounded-xl bg-[#1CB0F6] py-2.5 font-extrabold text-white cursor-pointer">
+            + Simpan Soal
+          </button>
+        </form>
+        <button className={btnGray} onClick={onBack}>Kembali ke Peta</button>
+      </div>
+    </div>
+  );
+}
