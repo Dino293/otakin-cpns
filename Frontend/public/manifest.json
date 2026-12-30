@@ -1,0 +1,10 @@
+{
+  "name": "OtakinCPNS — Simulasi Belajar",
+  "short_name": "OtakinCPNS",
+  "description": "Media latihan CPNS gamifikasi mode simulasi pribadi dan ramah disabilitas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#58CC02",
+  "icons": []
+}
