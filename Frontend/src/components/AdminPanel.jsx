@@ -158,6 +158,7 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
       2: "TWK - Pilar Negara & PKN",
       3: "SAINS - Fisika & Kimia Dasar",
       4: "PSIKOLOGI - Logika & Analogi",
+      5: "TKP - Tes Karakteristik Pribadi",
     }[Number(topicId)] || "TWK - Pilar Negara & PKN";
 
     setLoadingAi(true);
@@ -239,6 +240,7 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
             <option value={2}>TWK - Pilar Negara & PKN</option>
             <option value={3}>SAINS - Fisika & Kimia Dasar</option>
             <option value={4}>PSIKOLOGI - Logika & Analogi</option>
+            <option value={5}>TKP - Tes Karakteristik Pribadi</option>
           </select>
           {!editingId && (
             <button

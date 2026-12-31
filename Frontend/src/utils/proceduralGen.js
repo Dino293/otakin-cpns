@@ -499,7 +499,7 @@ export function soalTKP() {
   });
   return {
     id: idUnik("tkp"),
-    topic_id: 4,
+    topic_id: 5,
     sub_category: "TKP",
     question_text: item.q,
     options,
