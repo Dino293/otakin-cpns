@@ -27,7 +27,7 @@ $conn = $db->getConnection();
 $qModel = new QuestionModel($conn);
 
 $method = $_SERVER['REQUEST_METHOD'];
-$action = $_GET['action'] ?? '';
+$action = trim($_GET['action'] ?? '');
 $input  = json_decode(file_get_contents("php://input"), true) ?? [];
 
 // READ — Ringkasan & daftar tamu

@@ -2,18 +2,81 @@ import { useEffect, useState } from "react";
 import { buatRondeLokal } from "./utils/proceduralGen";
 import AdminPanel from "./components/AdminPanel";
 
-const API_BASE = "http://localhost:8000/backend/api";
+const API_BASE =
+  window.location.hostname === "localhost"
+    ? "http://localhost:8000/backend/api"
+    : "/backend/api";
+
+// Efek suara ringan (0 file MP3)
+function mainkanSuara(jenis) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (jenis === "benar") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.08);
+      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } else if (jenis === "salah") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(160, ctx.currentTime + 0.22);
+      gain.gain.setValueAtTime(0.1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } else {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1);
+      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2);
+      osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.3);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.55);
+    }
+  } catch {
+    // Abaikan jika browser memblokir audio otomatis
+  }
+}
+
+function getLevelInfo(xp = 0) {
+  if (xp >= 500) return { nama: "Legend ASN", emoji: "👑" };
+  if (xp >= 250) return { nama: "Siap NIP", emoji: "🚀" };
+  if (xp >= 100) return { nama: "Pejuang CPNS", emoji: "🔥" };
+  return { nama: "Pemula", emoji: "🌱" };
+}
+
+function formatWaktu(detik) {
+  const m = String(Math.floor(detik / 60)).padStart(2, "0");
+  const s = String(detik % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
 
 export default function App() {
   const [user, setUser] = useState(() =>
     JSON.parse(localStorage.getItem("otakin_user") || "null")
   );
-  const [page, setPage] = useState("map"); // map | quiz | leaderboard | rules | admin
+  const [page, setPage] = useState("map"); // map | quiz | result | leaderboard | rules | admin
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Aksesibilitas (ramah disabilitas)
+  // Aksesibilitas & preferensi
   const [largeText, setLargeText] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [catMode, setCatMode] = useState(false); // Timer 3 menit ala CAT
+  const [installPrompt, setInstallPrompt] = useState(null);
 
   // Form login
   const [email, setEmail] = useState("admin.kamu@gmail.com");
@@ -22,11 +85,14 @@ export default function App() {
   const [simNik, setSimNik] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Kuis, topik MySQL & ranking
+  // Kuis, hasil ronde, topik MySQL & ranking
   const [questions, setQuestions] = useState([]);
   const [qIndex, setQIndex] = useState(0);
   const [picked, setPicked] = useState(null);
   const [startTime, setStartTime] = useState(Date.now());
+  const [timeLeft, setTimeLeft] = useState(null);
+  const [roundCorrect, setRoundCorrect] = useState(0);
+  const [roundXp, setRoundXp] = useState(0);
   const [syncMsg, setSyncMsg] = useState("");
   const [leaderboard, setLeaderboard] = useState([]);
   const [topics, setTopics] = useState([]);
@@ -38,6 +104,14 @@ export default function App() {
     const u = new SpeechSynthesisUtterance(teks);
     u.lang = "id-ID";
     window.speechSynthesis.speak(u);
+  }
+
+  async function pasangPwa() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+    setMenuOpen(false);
   }
 
   async function kirimAutoSync(itemJawaban) {
@@ -100,22 +174,26 @@ export default function App() {
     }
   }
 
+  function resetStateRonde() {
+    setQIndex(0);
+    setPicked(null);
+    setRoundCorrect(0);
+    setRoundXp(0);
+    setStartTime(Date.now());
+    setTimeLeft(catMode ? 180 : null);
+    setSyncMsg("");
+  }
+
   function mulaiRonde() {
     setActiveTopicTitle("Campuran Acak (0 Token)");
     setQuestions(buatRondeLokal(5));
-    setQIndex(0);
-    setPicked(null);
-    setStartTime(Date.now());
-    setSyncMsg("");
+    resetStateRonde();
     setPage("quiz");
   }
 
   async function mulaiTopik(topic) {
     setActiveTopicTitle(`${topic.category} — ${topic.title}`);
-    setQIndex(0);
-    setPicked(null);
-    setStartTime(Date.now());
-    setSyncMsg("");
+    resetStateRonde();
 
     try {
       const res = await fetch(`${API_BASE}/questions.php?topic_id=${topic.id}`);
@@ -123,7 +201,6 @@ export default function App() {
       if (json.success && json.data.length > 0) {
         setQuestions(json.data);
       } else {
-        // Kalau soal di MySQL masih kosong, otomatis pakai soal 0 token
         setQuestions(buatRondeLokal(5));
       }
     } catch {
@@ -139,6 +216,12 @@ export default function App() {
     const durasi = Math.round((Date.now() - startTime) / 1000);
     setPicked(huruf);
 
+    if (soundOn) mainkanSuara(isCorrect ? "benar" : "salah");
+    if (isCorrect) {
+      setRoundCorrect((c) => c + 1);
+      setRoundXp((xp) => xp + (durasi >= 2 ? 10 : 2));
+    }
+
     kirimAutoSync({
       client_event_id: `${user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       question_id: soal.id,
@@ -147,6 +230,12 @@ export default function App() {
       is_correct: isCorrect,
       duration_seconds: durasi,
     });
+  }
+
+  function selesaiRonde() {
+    if (soundOn) mainkanSuara("selesai");
+    setTimeLeft(null);
+    setPage("result");
   }
 
   async function bukaRanking() {
@@ -167,6 +256,17 @@ export default function App() {
     setMenuOpen(false);
   }
 
+  // Tangkap tombol Install PWA
+  useEffect(() => {
+    const onPrompt = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
+
+  // Shortcut keyboard 1-4 untuk jawab A-D
   useEffect(() => {
     if (page !== "quiz") return;
     const onKey = (e) => {
@@ -176,6 +276,19 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // Timer Mode CAT
+  useEffect(() => {
+    if (page !== "quiz" || !catMode || timeLeft === null) return;
+    if (timeLeft <= 0) {
+      selesaiRonde();
+      return;
+    }
+    const timer = setInterval(() => {
+      setTimeLeft((t) => (t > 0 ? t - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [page, catMode, timeLeft]);
 
   // Ambil daftar dunia belajar otomatis dari MySQL
   useEffect(() => {
@@ -271,6 +384,8 @@ export default function App() {
   }
 
   const soalAktif = questions[qIndex];
+  const levelInfo = getLevelInfo(user.total_xp);
+  const akurasi = questions.length > 0 ? Math.round((roundCorrect / questions.length) * 100) : 0;
 
   return (
     <div className={`min-h-screen ${bgPage} ${textSize} p-4`}>
@@ -301,7 +416,10 @@ export default function App() {
         {menuOpen && (
           <div className={`${cardCls} mb-4`}>
             <p className="font-bold">
-              Halo, {user.full_name} <span className={mutedCls}>({user.role})</span>
+              Halo, {user.full_name}{" "}
+              <span className={mutedCls}>
+                ({levelInfo.emoji} {levelInfo.nama} · {user.role})
+              </span>
             </p>
             <button
               className={btnGray}
@@ -335,6 +453,17 @@ export default function App() {
                 🛠️ Ruang Admin
               </button>
             )}
+            {installPrompt && (
+              <button
+                className="w-full mt-2 rounded-xl bg-[#58CC02] px-4 py-2.5 font-extrabold text-white cursor-pointer"
+                onClick={pasangPwa}
+              >
+                📲 Pasang Aplikasi di HP
+              </button>
+            )}
+            <button className={btnGray} onClick={() => setSoundOn(!soundOn)}>
+              🔊 Efek Suara: {soundOn ? "Aktif" : "Mati"}
+            </button>
             <button className={btnGray} onClick={() => setLargeText(!largeText)}>
               🔠 Ukuran Teks: {largeText ? "Besar" : "Normal"}
             </button>
@@ -350,10 +479,25 @@ export default function App() {
         {/* Peta Belajar */}
         {page === "map" && (
           <div className={cardCls}>
-            <h2 className="text-xl font-extrabold">Peta Belajar CPNS</h2>
-            <p className={`${mutedCls} mt-1`}>
-              1 ronde cuma 5 soal biar otak fokus & anti-brainrot.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-extrabold">Peta Belajar CPNS</h2>
+                <p className={`${mutedCls} mt-1`}>
+                  Level: <strong>{levelInfo.emoji} {levelInfo.nama}</strong> · 1 ronde cuma 5 soal.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatMode(!catMode)}
+                className={`rounded-full border-2 px-3 py-1 text-xs font-extrabold cursor-pointer ${
+                  catMode
+                    ? "border-red-400 bg-red-50 text-red-700"
+                    : "border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                {catMode ? "⏱️ Mode CAT (3 Menit)" : "😌 Mode Santai"}
+              </button>
+            </div>
 
             <div className="mt-4 space-y-3">
               {/* Pilihan 0 Token (selalu tersedia) */}
@@ -408,20 +552,33 @@ export default function App() {
               />
             </div>
 
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <div>
                 <p className={mutedCls}>{activeTopicTitle}</p>
                 <span className="font-extrabold">
                   Soal {qIndex + 1} / {questions.length}
                 </span>
               </div>
-              <button
-                onClick={() => bacaTeks(soalAktif.question_text)}
-                aria-label="Bacakan soal"
-                className="rounded-xl border-2 border-slate-200 bg-white px-3 py-1 text-sm font-bold text-slate-800 cursor-pointer"
-              >
-                🔊 Bacakan
-              </button>
+              <div className="flex items-center gap-2">
+                {catMode && timeLeft !== null && (
+                  <span
+                    className={`rounded-xl border-2 px-3 py-1 text-sm font-extrabold ${
+                      timeLeft <= 30
+                        ? "border-red-400 bg-red-100 text-red-700"
+                        : "border-slate-200 bg-white text-slate-800"
+                    }`}
+                  >
+                    ⏱️ {formatWaktu(timeLeft)}
+                  </span>
+                )}
+                <button
+                  onClick={() => bacaTeks(soalAktif.question_text)}
+                  aria-label="Bacakan soal"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-3 py-1 text-sm font-bold text-slate-800 cursor-pointer"
+                >
+                  🔊 Bacakan
+                </button>
+              </div>
             </div>
             <p className="mb-4 leading-relaxed">{soalAktif.question_text}</p>
 
@@ -462,17 +619,55 @@ export default function App() {
                       setPicked(null);
                       setStartTime(Date.now());
                     } else {
-                      setPage("map");
+                      selesaiRonde();
                     }
                   }}
                   className="mt-3 w-full rounded-xl bg-[#1CB0F6] py-2.5 font-extrabold text-white shadow-[0_4px_0_#1899D6] cursor-pointer"
                 >
                   {qIndex + 1 < questions.length
                     ? "Soal Berikutnya →"
-                    : "Selesai & Kembali ke Peta"}
+                    : "Lihat Hasil Ronde 🎉"}
                 </button>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Hasil Akhir Ronde */}
+        {page === "result" && (
+          <div className={`${cardCls} text-center`}>
+            <p className="text-5xl mb-2">
+              {akurasi >= 80 ? "🎉" : akurasi >= 40 ? "💪" : "📚"}
+            </p>
+            <h2 className="text-2xl font-extrabold">Ronde Selesai!</h2>
+            <p className={`${mutedCls} mt-1`}>{activeTopicTitle}</p>
+
+            <div className="grid grid-cols-3 gap-2 my-5">
+              <div className="rounded-xl border-2 border-slate-200 p-3">
+                <p className="text-xs text-slate-500 font-bold">Benar</p>
+                <p className="text-xl font-extrabold text-[#58CC02]">
+                  {roundCorrect}/{questions.length}
+                </p>
+              </div>
+              <div className="rounded-xl border-2 border-slate-200 p-3">
+                <p className="text-xs text-slate-500 font-bold">Akurasi</p>
+                <p className="text-xl font-extrabold text-[#1CB0F6]">{akurasi}%</p>
+              </div>
+              <div className="rounded-xl border-2 border-slate-200 p-3">
+                <p className="text-xs text-slate-500 font-bold">Est. XP</p>
+                <p className="text-xl font-extrabold text-amber-500">+{roundXp}</p>
+              </div>
+            </div>
+
+            <button
+              onClick={mulaiRonde}
+              className="w-full rounded-2xl bg-[#58CC02] py-3 font-extrabold text-white shadow-[0_4px_0_#46A302] cursor-pointer"
+            >
+              Main Lagi (0 Token)
+            </button>
+            <button className={btnGray} onClick={() => setPage("map")}>
+              Kembali ke Peta
+            </button>
           </div>
         )}
 
