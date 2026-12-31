@@ -22,13 +22,15 @@ export default function App() {
   const [simNik, setSimNik] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Kuis & ranking
+  // Kuis, topik MySQL & ranking
   const [questions, setQuestions] = useState([]);
   const [qIndex, setQIndex] = useState(0);
   const [picked, setPicked] = useState(null);
   const [startTime, setStartTime] = useState(Date.now());
   const [syncMsg, setSyncMsg] = useState("");
   const [leaderboard, setLeaderboard] = useState([]);
+  const [topics, setTopics] = useState([]);
+  const [activeTopicTitle, setActiveTopicTitle] = useState("Campuran Acak");
 
   function bacaTeks(teks) {
     if (!("speechSynthesis" in window)) return;
@@ -99,11 +101,34 @@ export default function App() {
   }
 
   function mulaiRonde() {
+    setActiveTopicTitle("Campuran Acak (0 Token)");
     setQuestions(buatRondeLokal(5));
     setQIndex(0);
     setPicked(null);
     setStartTime(Date.now());
     setSyncMsg("");
+    setPage("quiz");
+  }
+
+  async function mulaiTopik(topic) {
+    setActiveTopicTitle(`${topic.category} — ${topic.title}`);
+    setQIndex(0);
+    setPicked(null);
+    setStartTime(Date.now());
+    setSyncMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/questions.php?topic_id=${topic.id}`);
+      const json = await res.json();
+      if (json.success && json.data.length > 0) {
+        setQuestions(json.data);
+      } else {
+        // Kalau soal di MySQL masih kosong, otomatis pakai soal 0 token
+        setQuestions(buatRondeLokal(5));
+      }
+    } catch {
+      setQuestions(buatRondeLokal(5));
+    }
     setPage("quiz");
   }
 
@@ -151,6 +176,17 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // Ambil daftar dunia belajar otomatis dari MySQL
+  useEffect(() => {
+    if (!user) return;
+    fetch(`${API_BASE}/questions.php?action=topics`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success) setTopics(json.data || []);
+      })
+      .catch(() => setTopics([]));
+  }, [user]);
 
   // Kelas tema dinamis Tailwind
   const bgPage = highContrast ? "bg-black text-white" : "bg-slate-50 text-slate-800";
@@ -318,17 +354,44 @@ export default function App() {
             <p className={`${mutedCls} mt-1`}>
               1 ronde cuma 5 soal biar otak fokus & anti-brainrot.
             </p>
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 p-4">
-              <div>
-                <p className="font-bold">Campuran Acak (0 Token)</p>
-                <p className={mutedCls}>TIU Numerik, Deret Angka & Fisika Dasar</p>
+
+            <div className="mt-4 space-y-3">
+              {/* Pilihan 0 Token (selalu tersedia) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-2 border-lime-300 bg-lime-50 p-4 text-slate-800">
+                <div>
+                  <p className="font-bold">⚡ Campuran Acak (0 Token)</p>
+                  <p className="text-sm text-slate-600">
+                    TIU Numerik, Deret Angka & Fisika Dasar
+                  </p>
+                </div>
+                <button
+                  onClick={mulaiRonde}
+                  className="rounded-2xl bg-[#58CC02] px-6 py-2.5 font-extrabold text-white shadow-[0_4px_0_#46A302] active:translate-y-0.5 cursor-pointer"
+                >
+                  Mulai
+                </button>
               </div>
-              <button
-                onClick={mulaiRonde}
-                className="rounded-2xl bg-[#58CC02] px-6 py-2.5 font-extrabold text-white shadow-[0_4px_0_#46A302] active:translate-y-0.5 cursor-pointer"
-              >
-                Mulai
-              </button>
+
+              {/* Daftar Dunia Belajar dari MySQL */}
+              {topics.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 p-4"
+                >
+                  <div>
+                    <p className="font-bold">
+                      {t.category} — {t.title}
+                    </p>
+                    <p className={mutedCls}>{t.description}</p>
+                  </div>
+                  <button
+                    onClick={() => mulaiTopik(t)}
+                    className="rounded-2xl bg-[#1CB0F6] px-6 py-2.5 font-extrabold text-white shadow-[0_4px_0_#1899D6] active:translate-y-0.5 cursor-pointer"
+                  >
+                    Main
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -337,9 +400,12 @@ export default function App() {
         {page === "quiz" && soalAktif && (
           <div className={cardCls}>
             <div className="flex items-center justify-between mb-3">
-              <span className="font-extrabold">
-                Soal {qIndex + 1} / {questions.length}
-              </span>
+              <div>
+                <p className={mutedCls}>{activeTopicTitle}</p>
+                <span className="font-extrabold">
+                  Soal {qIndex + 1} / {questions.length}
+                </span>
+              </div>
               <button
                 onClick={() => bacaTeks(soalAktif.question_text)}
                 aria-label="Bacakan soal"

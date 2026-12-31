@@ -5,6 +5,7 @@ const API_BASE = "http://localhost:8000/backend/api";
 export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGray }) {
   const [summary, setSummary] = useState({ total_users: 0, total_questions: 0, allowed_emails: [] });
   const [msg, setMsg] = useState("");
+  const [loadingAi, setLoadingAi] = useState(false);
 
   // Form undang teman
   const [newEmail, setNewEmail] = useState("");
@@ -72,6 +73,32 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     }
   }
 
+  async function generateSoalAI() {
+    const labelTopik = {
+      1: "TIU - Numerik Dasar",
+      2: "TWK - Pilar Negara & PKN",
+      3: "SAINS - Fisika & Kimia Dasar",
+      4: "PSIKOLOGI - Logika & Analogi",
+    }[Number(topicId)] || "TWK - Pilar Negara & PKN";
+
+    setLoadingAi(true);
+    setMsg("Sedang meminta 3 soal baru dari AI Gemini...");
+    try {
+      const res = await fetch(`${API_BASE}/ai_generate.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic_id: Number(topicId), topic_title: labelTopik }),
+      });
+      const json = await res.json();
+      setMsg(json.message);
+      if (json.success) loadSummary();
+    } catch {
+      setMsg("Gagal terhubung ke ai_generate.php.");
+    } finally {
+      setLoadingAi(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className={cardCls}>
@@ -113,6 +140,14 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
             <option value={3}>SAINS - Fisika & Kimia Dasar</option>
             <option value={4}>PSIKOLOGI - Logika & Analogi</option>
           </select>
+          <button
+            type="button"
+            disabled={loadingAi}
+            onClick={generateSoalAI}
+            className="w-full mb-3 rounded-xl bg-purple-600 py-2.5 font-extrabold text-white cursor-pointer disabled:opacity-60"
+          >
+            {loadingAi ? "⏳ Sedang membuat soal..." : "✨ Buat 3 Soal Otomatis (AI Gemini)"}
+          </button>
           <input className={inputCls} placeholder="Tulis pertanyaan..." value={qText} onChange={(e) => setQText(e.target.value)} required />
           <input className={inputCls} placeholder="Pilihan A" value={optA} onChange={(e) => setOptA(e.target.value)} required />
           <input className={inputCls} placeholder="Pilihan B" value={optB} onChange={(e) => setOptB(e.target.value)} required />
