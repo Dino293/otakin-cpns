@@ -16,7 +16,8 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
   const [newEmail, setNewEmail] = useState("");
   const [inviteCode, setInviteCode] = useState("OTAKIN-2026");
 
-  // Form soal baru
+  // Form soal baru / edit soal
+  const [editingId, setEditingId] = useState(null);
   const [topicId, setTopicId] = useState(2);
   const [qText, setQText] = useState("");
   const [optA, setOptA] = useState("");
@@ -31,6 +32,38 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
       Authorization: `Bearer ${token.trim()}`,
       ...extra,
     };
+  }
+
+  function resetFormSoal() {
+    setEditingId(null);
+    setQText("");
+    setOptA("");
+    setOptB("");
+    setOptC("");
+    setOptD("");
+    setCorrect("A");
+    setExplanation("");
+  }
+
+  function mulaiEdit(q) {
+    let opts = q.options || {};
+    if (typeof opts === "string") {
+      try {
+        opts = JSON.parse(opts);
+      } catch {
+        opts = {};
+      }
+    }
+    setEditingId(q.id);
+    setTopicId(Number(q.topic_id || 2));
+    setQText(q.question_text || "");
+    setOptA(opts.A || "");
+    setOptB(opts.B || "");
+    setOptC(opts.C || "");
+    setOptD(opts.D || "");
+    setCorrect(q.correct_option || "A");
+    setExplanation(q.explanation || "");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function loadAll(activeToken = token) {
@@ -76,25 +109,32 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     }
   }
 
-  async function tambahSoal(e) {
+  async function simpanSoal(e) {
     e.preventDefault();
-    const res = await fetch(`${API_BASE}/admin.php?action=add_question`, {
-      method: "POST",
+    const isEdit = editingId !== null;
+    const url = isEdit
+      ? `${API_BASE}/admin.php?action=update_question`
+      : `${API_BASE}/admin.php?action=add_question`;
+
+    const payload = {
+      ...(isEdit ? { id: editingId } : { source: "manual" }),
+      topic_id: Number(topicId),
+      difficulty: 1,
+      question_text: qText,
+      options: { A: optA, B: optB, C: optC, D: optD },
+      correct_option: correct,
+      explanation,
+    };
+
+    const res = await fetch(url, {
+      method: isEdit ? "PUT" : "POST",
       headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        topic_id: Number(topicId),
-        difficulty: 1,
-        question_text: qText,
-        options: { A: optA, B: optB, C: optC, D: optD },
-        correct_option: correct,
-        explanation,
-        source: "manual",
-      }),
+      body: JSON.stringify(payload),
     });
     const json = await res.json();
     setMsg(json.message);
     if (json.success) {
-      setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setExplanation("");
+      resetFormSoal();
       loadAll();
     }
   }
@@ -106,7 +146,10 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     });
     const json = await res.json();
     setMsg(json.message);
-    if (json.success) loadAll();
+    if (json.success) {
+      if (editingId === id) resetFormSoal();
+      loadAll();
+    }
   }
 
   async function generateSoalAI() {
@@ -185,24 +228,28 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
         </div>
       </div>
 
-      {/* Tambah Soal Baru */}
+      {/* Tambah / Edit Soal */}
       <div className={cardCls}>
-        <h3 className="font-extrabold mb-2">Tambah Soal Baru</h3>
-        <form onSubmit={tambahSoal}>
+        <h3 className="font-extrabold mb-2">
+          {editingId ? `Edit Soal #${editingId}` : "Tambah Soal Baru"}
+        </h3>
+        <form onSubmit={simpanSoal}>
           <select className={inputCls} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
             <option value={1}>TIU - Numerik Dasar</option>
             <option value={2}>TWK - Pilar Negara & PKN</option>
             <option value={3}>SAINS - Fisika & Kimia Dasar</option>
             <option value={4}>PSIKOLOGI - Logika & Analogi</option>
           </select>
-          <button
-            type="button"
-            disabled={loadingAi}
-            onClick={generateSoalAI}
-            className="w-full mb-3 rounded-xl bg-purple-600 py-2.5 font-extrabold text-white cursor-pointer disabled:opacity-60"
-          >
-            {loadingAi ? "⏳ Sedang membuat soal..." : "✨ Buat 3 Soal Otomatis (AI Gemini)"}
-          </button>
+          {!editingId && (
+            <button
+              type="button"
+              disabled={loadingAi}
+              onClick={generateSoalAI}
+              className="w-full mb-3 rounded-xl bg-purple-600 py-2.5 font-extrabold text-white cursor-pointer disabled:opacity-60"
+            >
+              {loadingAi ? "⏳ Sedang membuat soal..." : "✨ Buat 3 Soal Otomatis (AI Gemini)"}
+            </button>
+          )}
           <input className={inputCls} placeholder="Tulis pertanyaan..." value={qText} onChange={(e) => setQText(e.target.value)} required />
           <input className={inputCls} placeholder="Pilihan A" value={optA} onChange={(e) => setOptA(e.target.value)} required />
           <input className={inputCls} placeholder="Pilihan B" value={optB} onChange={(e) => setOptB(e.target.value)} required />
@@ -216,12 +263,17 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
           </select>
           <input className={inputCls} placeholder="Pembahasan singkat & gampang" value={explanation} onChange={(e) => setExplanation(e.target.value)} required />
           <button type="submit" className="w-full rounded-xl bg-[#1CB0F6] py-2.5 font-extrabold text-white cursor-pointer">
-            + Simpan Soal
+            {editingId ? "💾 Simpan Perubahan Soal" : "+ Simpan Soal"}
           </button>
+          {editingId && (
+            <button type="button" onClick={resetFormSoal} className={btnGray}>
+              Batal Edit
+            </button>
+          )}
         </form>
       </div>
 
-      {/* Daftar Bank Soal & Hapus */}
+      {/* Daftar Bank Soal, Edit & Hapus */}
       <div className={cardCls}>
         <h3 className="font-extrabold mb-2">Daftar Bank Soal ({questionsList.length})</h3>
         {questionsList.length === 0 ? (
@@ -234,13 +286,22 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
                   <p className="font-semibold">#{q.id} {q.question_text}</p>
                   <p className={mutedCls}>Kunci: {q.correct_option} · Sumber: {q.source}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => hapusSoal(q.id)}
-                  className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 cursor-pointer"
-                >
-                  Hapus
-                </button>
+                <div className="flex gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => mulaiEdit(q)}
+                    className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => hapusSoal(q.id)}
+                    className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 cursor-pointer"
+                  >
+                    Hapus
+                  </button>
+                </div>
               </div>
             ))}
           </div>
