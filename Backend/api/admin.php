@@ -30,33 +30,121 @@ $method = $_SERVER['REQUEST_METHOD'];
 $action = trim($_GET['action'] ?? '');
 $input  = json_decode(file_get_contents("php://input"), true) ?? [];
 
-// READ — Ringkasan & daftar tamu
+// ========================
+// RINGKASAN & DASHBOARD
+// ========================
 if ($method === 'GET' && $action === 'summary') {
     $users = $conn->query("SELECT COUNT(*) FROM users")->fetchColumn();
     $questions = $conn->query("SELECT COUNT(*) FROM questions")->fetchColumn();
+    $topics = $conn->query("SELECT COUNT(*) FROM topics")->fetchColumn();
     $allowed = $conn->query("SELECT id, email, role, invite_code, is_active, note FROM allowed_emails ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
 
     Response::send(200, true, "Ringkasan admin berhasil diambil.", [
         "total_users"     => (int)$users,
         "total_questions" => (int)$questions,
+        "total_topics"    => (int)$topics,
         "allowed_emails"  => $allowed
     ]);
 }
 
-// READ — Lihat semua soal
-if ($method === 'GET' && $action === 'questions') {
+// ========================
+// KELOLA PESERTA (USERS)
+// ========================
+if ($method === 'GET' && $action === 'users') {
     $rows = $conn->query(
-        "SELECT id, topic_id, difficulty, question_text, options_json, correct_option, explanation, source, status
-         FROM questions ORDER BY id DESC"
+        "SELECT id, email, full_name, role, total_xp, streak_days, hearts, last_study_date
+         FROM users ORDER BY total_xp DESC, id DESC"
     )->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($rows as &$r) {
-        $r["options"] = json_decode($r["options_json"], true);
-        unset($r["options_json"]);
-    }
-    Response::send(200, true, "Semua soal berhasil diambil.", $rows);
+    Response::send(200, true, "Daftar peserta berhasil diambil.", $rows);
 }
 
-// CREATE — Undang email baru
+if ($method === 'PUT' && $action === 'reset_user_xp') {
+    $id = (int)($input["id"] ?? 0);
+    if ($id <= 0) Response::send(400, false, "id peserta wajib diisi.");
+    $stmt = $conn->prepare("UPDATE users SET total_xp = 0, streak_days = 0, hearts = 5 WHERE id = :id");
+    $stmt->execute([":id" => $id]);
+    Response::send(200, true, "XP & streak peserta berhasil direset.", ["id" => $id]);
+}
+
+if ($method === 'DELETE' && $action === 'delete_user') {
+    $id = (int)($_GET["id"] ?? $input["id"] ?? 0);
+    if ($id <= 0) Response::send(400, false, "Parameter id wajib diisi.");
+    $stmt = $conn->prepare("DELETE FROM users WHERE id = :id");
+    $stmt->execute([":id" => $id]);
+    Response::send(200, true, "Peserta berhasil dihapus.", ["deleted_id" => $id]);
+}
+
+// ========================
+// KELOLA TOPIK / DUNIA
+// ========================
+if ($method === 'GET' && $action === 'topics') {
+    $rows = $conn->query("SELECT id, category, title, description, map_order, is_active FROM topics ORDER BY map_order ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    Response::send(200, true, "Daftar topik berhasil diambil.", $rows);
+}
+
+if ($method === 'POST' && $action === 'add_topic') {
+    $allowedCat = ['TIU', 'TWK', 'TKP', 'SAINS', 'PSIKOLOGI'];
+    $category = strtoupper(trim($input["category"] ?? "TIU"));
+    if (!in_array($category, $allowedCat, true)) $category = "TIU";
+    $title = trim($input["title"] ?? "");
+    $description = trim($input["description"] ?? "");
+    $mapOrder = (int)($input["map_order"] ?? 10);
+
+    if (empty($title)) Response::send(400, false, "Judul topik wajib diisi.");
+
+    $stmt = $conn->prepare(
+        "INSERT INTO topics (category, title, description, map_order, is_active)
+         VALUES (:category, :title, :description, :map_order, 1)"
+    );
+    $stmt->execute([
+        ":category"    => $category,
+        ":title"       => $title,
+        ":description" => $description,
+        ":map_order"   => $mapOrder
+    ]);
+    Response::send(201, true, "Topik baru berhasil ditambahkan.", ["id" => (int)$conn->lastInsertId()]);
+}
+
+if ($method === 'PUT' && $action === 'update_topic') {
+    $id = (int)($input["id"] ?? 0);
+    $allowedCat = ['TIU', 'TWK', 'TKP', 'SAINS', 'PSIKOLOGI'];
+    $category = strtoupper(trim($input["category"] ?? "TIU"));
+    if (!in_array($category, $allowedCat, true)) $category = "TIU";
+    $title = trim($input["title"] ?? "");
+    $description = trim($input["description"] ?? "");
+    $mapOrder = (int)($input["map_order"] ?? 1);
+    $isActive = isset($input["is_active"]) ? (int)(bool)$input["is_active"] : 1;
+
+    if ($id <= 0 || empty($title)) Response::send(400, false, "id dan title wajib diisi.");
+
+    $stmt = $conn->prepare(
+        "UPDATE topics
+         SET category = :category, title = :title, description = :description,
+             map_order = :map_order, is_active = :is_active
+         WHERE id = :id"
+    );
+    $stmt->execute([
+        ":id"          => $id,
+        ":category"    => $category,
+        ":title"       => $title,
+        ":description" => $description,
+        ":map_order"   => $mapOrder,
+        ":is_active"   => $isActive
+    ]);
+    Response::send(200, true, "Topik berhasil diperbarui.", ["id" => $id]);
+}
+
+if ($method === 'DELETE' && $action === 'delete_topic') {
+    $id = (int)($_GET["id"] ?? $input["id"] ?? 0);
+    if ($id <= 0) Response::send(400, false, "Parameter id wajib diisi.");
+    $stmt = $conn->prepare("DELETE FROM topics WHERE id = :id");
+    $stmt->execute([":id" => $id]);
+    Response::send(200, true, "Topik berhasil dihapus.", ["deleted_id" => $id]);
+}
+
+// ========================
+// KELOLA TAMU (ALLOWLIST)
+// ========================
 if ($method === 'POST' && $action === 'add_email') {
     $email = strtolower(trim($input["email"] ?? ""));
     $role  = ($input["role"] ?? "peserta") === "admin" ? "admin" : "peserta";
@@ -73,7 +161,38 @@ if ($method === 'POST' && $action === 'add_email') {
     Response::send(201, true, "Email undangan berhasil ditambahkan.");
 }
 
-// CREATE — Tambah soal baru
+if ($method === 'PUT' && $action === 'toggle_email') {
+    $id = (int)($input["id"] ?? 0);
+    $isActive = isset($input["is_active"]) ? (int)(bool)$input["is_active"] : 1;
+    if ($id <= 0) Response::send(400, false, "id email wajib diisi.");
+    $stmt = $conn->prepare("UPDATE allowed_emails SET is_active = :is_active WHERE id = :id");
+    $stmt->execute([":id" => $id, ":is_active" => $isActive]);
+    Response::send(200, true, "Status email undangan diperbarui.", ["id" => $id]);
+}
+
+if ($method === 'DELETE' && $action === 'delete_email') {
+    $id = (int)($_GET["id"] ?? $input["id"] ?? 0);
+    if ($id <= 0) Response::send(400, false, "Parameter id wajib diisi.");
+    $stmt = $conn->prepare("DELETE FROM allowed_emails WHERE id = :id");
+    $stmt->execute([":id" => $id]);
+    Response::send(200, true, "Email undangan berhasil dihapus.", ["deleted_id" => $id]);
+}
+
+// ========================
+// KELOLA BANK SOAL
+// ========================
+if ($method === 'GET' && $action === 'questions') {
+    $rows = $conn->query(
+        "SELECT id, topic_id, difficulty, question_text, options_json, correct_option, explanation, source, status
+         FROM questions ORDER BY id DESC"
+    )->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $r["options"] = json_decode($r["options_json"], true);
+        unset($r["options_json"]);
+    }
+    Response::send(200, true, "Semua soal berhasil diambil.", $rows);
+}
+
 if ($method === 'POST' && $action === 'add_question') {
     if (empty($input["topic_id"]) || empty($input["question_text"]) || empty($input["options"])) {
         Response::send(400, false, "Data soal belum lengkap.");
@@ -82,7 +201,6 @@ if ($method === 'POST' && $action === 'add_question') {
     Response::send(201, true, "Soal baru berhasil disimpan.", ["id" => $newId]);
 }
 
-// UPDATE — Edit soal yang sudah ada
 if ($method === 'PUT' && $action === 'update_question') {
     $id = (int)($input["id"] ?? 0);
     if ($id <= 0 || empty($input["question_text"]) || empty($input["options"])) {
@@ -106,7 +224,6 @@ if ($method === 'PUT' && $action === 'update_question') {
     Response::send(200, true, "Soal berhasil diperbarui.", ["id" => $id]);
 }
 
-// DELETE — Hapus soal
 if ($method === 'DELETE' && $action === 'delete_question') {
     $id = (int)($_GET["id"] ?? $input["id"] ?? 0);
     if ($id <= 0) Response::send(400, false, "Parameter id wajib diisi.");

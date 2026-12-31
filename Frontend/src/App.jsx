@@ -140,7 +140,9 @@ function hitungRekapSkor(questions, answersMap) {
   let totalMaks = 0;
 
   questions.forEach((q, idx) => {
-    const sub = q.sub_category || (q.topic_id === 2 ? "TWK" : q.topic_id === 3 ? "SAINS" : "TIU");
+    const sub =
+      q.sub_category ||
+      (q.topic_id === 2 ? "TWK" : q.topic_id === 3 ? "SAINS" : q.topic_id === 5 ? "TKP" : "TIU");
     let group = "TIU";
     if (sub.startsWith("TWK")) group = "TWK";
     else if (sub.startsWith("TKP")) group = "TKP";
@@ -173,7 +175,9 @@ export default function App() {
   const [user, setUser] = useState(() =>
     JSON.parse(localStorage.getItem("otakin_user") || "null")
   );
-  const [page, setPage] = useState("map"); // map | quiz | result | leaderboard | rules | admin
+  const [page, setPage] = useState(() =>
+    window.location.hash === "#admin" ? "admin" : "map"
+  );
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Preferensi & aksesibilitas
@@ -272,7 +276,7 @@ export default function App() {
       }
       setUser(json.data);
       localStorage.setItem("otakin_user", JSON.stringify(json.data));
-      setPage("map");
+      setPage(window.location.hash === "#admin" ? "admin" : "map");
     } catch {
       setLoginError(
         "Tidak bisa terhubung ke server PHP. Pastikan localhost:8000 masih jalan."
@@ -375,6 +379,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onHash = () => {
+      setPage(window.location.hash === "#admin" ? "admin" : "map");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
     if (page !== "quiz") return;
     const onKey = (e) => {
       const map = { 1: "A", 2: "B", 3: "C", 4: "D" };
@@ -429,7 +441,7 @@ export default function App() {
           <div className={cardCls}>
             <div className="text-center mb-5">
               <span className="inline-block rounded-full bg-lime-100 px-3 py-1 text-xs font-extrabold text-lime-700 mb-2">
-                SKD · SKB · CAT SIMULATOR
+                {window.location.hash === "#admin" ? "LOGIN PORTAL ADMIN" : "SKD · SKB · CAT SIMULATOR"}
               </span>
               <h1 className="text-3xl font-extrabold text-[#58CC02]">OtakinCPNS</h1>
               <p className={`${mutedCls} mt-1`}>
@@ -507,7 +519,10 @@ export default function App() {
               ☰
             </button>
             <button
-              onClick={() => setPage("map")}
+              onClick={() => {
+                window.location.hash = "";
+                setPage("map");
+              }}
               className="font-extrabold text-lg text-[#58CC02] cursor-pointer"
             >
               OtakinCPNS
@@ -526,16 +541,23 @@ export default function App() {
           </div>
         </div>
 
-        {/* Hamburger Drawer */}
+        {/* Hamburger Drawer (khusus Peserta — tanpa menu Admin) */}
         {menuOpen && (
           <div className={`${cardCls} mb-4 print:hidden`}>
             <p className="font-bold">
               Halo, {user.full_name}{" "}
               <span className={mutedCls}>
-                ({levelInfo.emoji} {levelInfo.nama} · {user.role})
+                ({levelInfo.emoji} {levelInfo.nama})
               </span>
             </p>
-            <button className={btnGray} onClick={() => { setPage("map"); setMenuOpen(false); }}>
+            <button
+              className={btnGray}
+              onClick={() => {
+                window.location.hash = "";
+                setPage("map");
+                setMenuOpen(false);
+              }}
+            >
               🏠 Peta Belajar & Paket Ujian
             </button>
             <button className={btnGray} onClick={bukaRanking}>
@@ -544,11 +566,6 @@ export default function App() {
             <button className={btnGray} onClick={() => { setPage("rules"); setMenuOpen(false); }}>
               📜 Peraturan & Mode Simulasi
             </button>
-            {user.role === "admin" && (
-              <button className={btnGray} onClick={() => { setPage("admin"); setMenuOpen(false); }}>
-                🛠️ Ruang Admin
-              </button>
-            )}
             {installPrompt && (
               <button
                 className="w-full mt-2 rounded-xl bg-[#58CC02] px-4 py-2.5 font-extrabold text-white cursor-pointer"
@@ -572,10 +589,41 @@ export default function App() {
           </div>
         )}
 
+        {/* Portal Khusus Admin (#admin) */}
+        {page === "admin" && (
+          user.role === "admin" ? (
+            <AdminPanel
+              onBack={() => {
+                window.location.hash = "";
+                setPage("map");
+              }}
+              cardCls={cardCls}
+              inputCls={inputCls}
+              mutedCls={mutedCls}
+              btnGray={btnGray}
+            />
+          ) : (
+            <div className={`${cardCls} text-center`}>
+              <h2 className="text-xl font-extrabold text-red-600">🔒 Akses Ditolak</h2>
+              <p className={`${mutedCls} mt-2`}>
+                Halaman ini khusus untuk akun Admin.
+              </p>
+              <button
+                className={btnGray}
+                onClick={() => {
+                  window.location.hash = "";
+                  setPage("map");
+                }}
+              >
+                Kembali ke Peta Belajar
+              </button>
+            </div>
+          )
+        )}
+
         {/* Peta Belajar & Pilih Paket SKD / SKB / CAT */}
         {page === "map" && (
           <div className="space-y-4">
-            {/* Hero Banner */}
             <div className="rounded-2xl bg-gradient-to-r from-[#58CC02] to-[#1CB0F6] p-5 text-white shadow-md">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -617,7 +665,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Paket Utama: SKD, SKB, Campuran */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 onClick={() => mulaiPaket("skd", `Simulasi SKD Lengkap (${jumlahSoal} soal)`)}
@@ -645,7 +692,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Pilih Sub-Kategori Cepat */}
             <div className={cardCls}>
               <h3 className="font-extrabold mb-3">Latihan Fokus per Sub-Materi (0 Token)</h3>
               <div className="flex flex-wrap gap-2">
@@ -661,7 +707,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Dunia Belajar dari MySQL */}
             {topics.length > 0 && (
               <div className={cardCls}>
                 <h3 className="font-extrabold mb-3">Bank Soal Database (MySQL / AI)</h3>
@@ -694,7 +739,6 @@ export default function App() {
         {/* Halaman Kuis + Panel Nomor Ala CAT */}
         {page === "quiz" && soalAktif && (
           <div className="space-y-3">
-            {/* Panel Nomor Soal CAT */}
             <div className={`${cardCls} p-3 print:hidden`}>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-extrabold text-slate-500">
@@ -874,7 +918,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Rincian per Kategori */}
             <div className="mb-4">
               <h3 className="font-extrabold text-sm mb-2">Rincian Nilai per Kategori</h3>
               <div className="space-y-1.5 text-sm">
@@ -960,17 +1003,6 @@ export default function App() {
               Kembali
             </button>
           </div>
-        )}
-
-        {/* Ruang Admin */}
-        {page === "admin" && user.role === "admin" && (
-          <AdminPanel
-            onBack={() => setPage("map")}
-            cardCls={cardCls}
-            inputCls={inputCls}
-            mutedCls={mutedCls}
-            btnGray={btnGray}
-          />
         )}
       </div>
     </div>
