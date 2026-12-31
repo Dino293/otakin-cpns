@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 const API_BASE = "http://localhost:8000/backend/api";
 
 export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGray }) {
+  const [token, setToken] = useState(() => sessionStorage.getItem("otakin_admin_token") || "");
   const [summary, setSummary] = useState({ total_users: 0, total_questions: 0, allowed_emails: [] });
+  const [questionsList, setQuestionsList] = useState([]);
   const [msg, setMsg] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
 
@@ -21,32 +23,53 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
   const [correct, setCorrect] = useState("A");
   const [explanation, setExplanation] = useState("");
 
-  async function loadSummary() {
+  function authHeaders(extra = {}) {
+    return {
+      Authorization: `Bearer ${token.trim()}`,
+      ...extra,
+    };
+  }
+
+  async function loadAll(activeToken = token) {
+    if (!activeToken.trim()) return;
     try {
-      const res = await fetch(`${API_BASE}/admin.php?action=summary`);
-      const json = await res.json();
-      if (json.success) setSummary(json.data);
+      const headers = { Authorization: `Bearer ${activeToken.trim()}` };
+      const [resSum, resQ] = await Promise.all([
+        fetch(`${API_BASE}/admin.php?action=summary`, { headers }),
+        fetch(`${API_BASE}/admin.php?action=questions`, { headers }),
+      ]);
+      const jsonSum = await resSum.json();
+      const jsonQ = await resQ.json();
+
+      if (jsonSum.success) {
+        setSummary(jsonSum.data);
+        sessionStorage.setItem("otakin_admin_token", activeToken.trim());
+      } else {
+        setMsg(jsonSum.message);
+      }
+
+      if (jsonQ.success) setQuestionsList(jsonQ.data || []);
     } catch {
-      setMsg("Gagal mengambil data admin.");
+      setMsg("Gagal mengambil data admin. Pastikan server PHP menyala.");
     }
   }
 
   useEffect(() => {
-    loadSummary();
+    if (token) loadAll(token);
   }, []);
 
   async function tambahEmail(e) {
     e.preventDefault();
     const res = await fetch(`${API_BASE}/admin.php?action=add_email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ email: newEmail, role: "peserta", invite_code: inviteCode }),
     });
     const json = await res.json();
     setMsg(json.message);
     if (json.success) {
       setNewEmail("");
-      loadSummary();
+      loadAll();
     }
   }
 
@@ -54,7 +77,7 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     e.preventDefault();
     const res = await fetch(`${API_BASE}/admin.php?action=add_question`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         topic_id: Number(topicId),
         difficulty: 1,
@@ -69,8 +92,18 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     setMsg(json.message);
     if (json.success) {
       setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setExplanation("");
-      loadSummary();
+      loadAll();
     }
+  }
+
+  async function hapusSoal(id) {
+    const res = await fetch(`${API_BASE}/admin.php?action=delete_question&id=${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+    const json = await res.json();
+    setMsg(json.message);
+    if (json.success) loadAll();
   }
 
   async function generateSoalAI() {
@@ -86,12 +119,12 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
     try {
       const res = await fetch(`${API_BASE}/ai_generate.php`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ topic_id: Number(topicId), topic_title: labelTopik }),
       });
       const json = await res.json();
       setMsg(json.message);
-      if (json.success) loadSummary();
+      if (json.success) loadAll();
     } catch {
       setMsg("Gagal terhubung ke ai_generate.php.");
     } finally {
@@ -107,6 +140,25 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
           Total Peserta: <strong>{summary.total_users}</strong> · Total Bank Soal:{" "}
           <strong>{summary.total_questions}</strong>
         </p>
+
+        {/* Input Token Admin */}
+        <div className="mt-3 flex flex-col sm:flex-row gap-2">
+          <input
+            className="flex-1 rounded-xl border-2 border-slate-300 bg-white px-3 py-2 text-slate-800 outline-none focus:border-lime-500"
+            type="password"
+            placeholder="Masukkan Token Admin (contoh: otakin-rahasia-2026)"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => loadAll(token)}
+            className="rounded-xl bg-[#58CC02] px-4 py-2 font-extrabold text-white cursor-pointer"
+          >
+            Buka Akses
+          </button>
+        </div>
+
         {msg && <div className="mt-3 rounded-xl bg-green-100 p-2.5 text-sm text-green-800">{msg}</div>}
       </div>
 
@@ -164,6 +216,32 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
             + Simpan Soal
           </button>
         </form>
+      </div>
+
+      {/* Daftar Bank Soal & Hapus */}
+      <div className={cardCls}>
+        <h3 className="font-extrabold mb-2">Daftar Bank Soal ({questionsList.length})</h3>
+        {questionsList.length === 0 ? (
+          <p className={mutedCls}>Masukkan Token Admin lalu klik "Buka Akses" untuk melihat soal.</p>
+        ) : (
+          <div className="space-y-2 text-sm">
+            {questionsList.map((q) => (
+              <div key={q.id} className="flex items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                <div>
+                  <p className="font-semibold">#{q.id} {q.question_text}</p>
+                  <p className={mutedCls}>Kunci: {q.correct_option} · Sumber: {q.source}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => hapusSoal(q.id)}
+                  className="rounded-lg bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 cursor-pointer"
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <button className={btnGray} onClick={onBack}>Kembali ke Peta</button>
       </div>
     </div>

@@ -3,7 +3,7 @@ function acak(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-// Helper: acak urutan pilihan A, B, C, D biar kunci nggak selalu di A
+// Helper: acak urutan pilihan A, B, C, D untuk angka
 function buatOpsi(jawabanBenar, satuan = "") {
   const set = new Set([jawabanBenar]);
   while (set.size < 4) {
@@ -24,14 +24,28 @@ function buatOpsi(jawabanBenar, satuan = "") {
   return { options, correct_option };
 }
 
-// 1. Soal TIU — Persentase / Diskon
+// Helper: acak urutan pilihan A, B, C, D untuk teks
+function buatOpsiTeks(benar, pengecoh) {
+  const semua = [benar, ...pengecoh].sort(() => Math.random() - 0.5);
+  const huruf = ["A", "B", "C", "D"];
+  const options = {};
+  let correct_option = "A";
+
+  semua.forEach((teks, i) => {
+    options[huruf[i]] = teks;
+    if (teks === benar) correct_option = huruf[i];
+  });
+
+  return { options, correct_option };
+}
+
+// 1. TIU — Persentase / Diskon
 export function soalNumerik() {
   const harga = acak(2, 20) * 10000;
   const diskon = acak(1, 5) * 10;
   const benar = harga - (harga * diskon) / 100;
   const { options, correct_option } = buatOpsi(benar, "");
 
-  // Format angka rupiah biar enak dibaca
   Object.keys(options).forEach((k) => {
     options[k] = "Rp" + Number(options[k]).toLocaleString("id-ID");
   });
@@ -48,7 +62,7 @@ export function soalNumerik() {
   };
 }
 
-// 2. Soal TIU — Deret Angka
+// 2. TIU — Deret Angka
 export function soalDeret() {
   const awal = acak(2, 15);
   const beda = acak(2, 9);
@@ -71,7 +85,7 @@ export function soalDeret() {
   };
 }
 
-// 3. Soal SAINS — Fisika (Gaya F = m × a)
+// 3. SAINS — Fisika (Gaya F = m × a)
 export function soalFisika() {
   const m = acak(2, 15);
   const a = acak(2, 10);
@@ -90,13 +104,92 @@ export function soalFisika() {
   };
 }
 
-// Bikin 1 ronde berisi 5 soal campur (selalu baru tiap dipanggil!)
+// 4. SAINS — Kimia Dasar (pH Asam / Netral / Basa & Konsentrasi)
+export function soalKimia() {
+  const ph = acak(1, 14);
+  let benar = "Netral";
+  let penjelasan = `Nilai pH = 7 bersifat netral (contoh: air murni).`;
+  if (ph < 7) {
+    benar = "Asam";
+    penjelasan = `Nilai pH ${ph} lebih kecil dari 7, sehingga larutan bersifat asam.`;
+  } else if (ph > 7) {
+    benar = "Basa";
+    penjelasan = `Nilai pH ${ph} lebih besar dari 7, sehingga larutan bersifat basa.`;
+  }
+
+  const semuaLabel = ["Asam", "Netral", "Basa", "Radioaktif"];
+  const pengecoh = semuaLabel.filter((x) => x !== benar);
+  const { options, correct_option } = buatOpsiTeks(benar, pengecoh);
+
+  return {
+    id: null,
+    topic_id: 3,
+    difficulty: 1,
+    source: "template",
+    question_text: `Sebuah larutan hasil pengujian kertas lakmus menunjukkan pH = ${ph}. Sifat larutan tersebut adalah...`,
+    options,
+    correct_option,
+    explanation: penjelasan,
+  };
+}
+
+// 5. PSIKOLOGI — Logika Silogisme
+export function soalLogika() {
+  const bank = [
+    {
+      premis: "Semua ASN wajib menjaga integritas. Budi adalah seorang ASN.",
+      benar: "Budi wajib menjaga integritas.",
+      salah: [
+        "Sebagian ASN tidak menjaga integritas.",
+        "Budi tidak perlu menjaga integritas.",
+        "Semua orang yang berintegritas adalah Budi.",
+      ],
+      exp: "Karena semua ASN wajib menjaga integritas dan Budi adalah ASN, maka kesimpulan pastinya Budi wajib menjaga integritas.",
+    },
+    {
+      premis: "Jika hujan turun deras, jalanan menjadi licin. Hari ini hujan turun deras.",
+      benar: "Jalanan menjadi licin.",
+      salah: [
+        "Jalanan tetap kering.",
+        "Tidak ada hujan hari ini.",
+        "Semua jalan licin pasti karena hujan.",
+      ],
+      exp: "Pola 'Jika P maka Q; P terjadi' selalu menghasilkan kesimpulan 'Q terjadi' (Modus Ponens).",
+    },
+    {
+      premis: "Semua peserta yang lulus SKD mengikuti SKB. Dina tidak mengikuti SKB.",
+      benar: "Dina tidak lulus SKD.",
+      salah: [
+        "Dina lulus SKD dengan nilai tinggi.",
+        "Dina pasti mengikuti tes ulang.",
+        "Semua peserta lulus SKB.",
+      ],
+      exp: "Karena syarat ikut SKB adalah lulus SKD dan Dina tidak ikut SKB, maka Dina tidak lulus SKD (Modus Tollens).",
+    },
+  ];
+
+  const pilih = bank[acak(0, bank.length - 1)];
+  const { options, correct_option } = buatOpsiTeks(pilih.benar, pilih.salah);
+
+  return {
+    id: null,
+    topic_id: 4,
+    difficulty: 1,
+    source: "template",
+    question_text: `${pilih.premis} Kesimpulan yang tepat adalah...`,
+    options,
+    correct_option,
+    explanation: pilih.exp,
+  };
+}
+
+// Bikin 1 ronde berisi 5 soal campur (TIU, Deret, Fisika, Kimia, Logika)
 export function buatRondeLokal(jumlah = 5) {
-  const pembuat = [soalNumerik, soalDeret, soalFisika];
+  const pembuat = [soalNumerik, soalDeret, soalFisika, soalKimia, soalLogika];
   const hasil = [];
   for (let i = 0; i < jumlah; i++) {
     const fn = pembuat[i % pembuat.length];
     hasil.push(fn());
   }
-  return hasil;
+  return hasil.sort(() => Math.random() - 0.5);
 }

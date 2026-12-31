@@ -361,7 +361,7 @@ export default function App() {
                 <div>
                   <p className="font-bold">⚡ Campuran Acak (0 Token)</p>
                   <p className="text-sm text-slate-600">
-                    TIU Numerik, Deret Angka & Fisika Dasar
+                    TIU Numerik, Deret, Fisika, Kimia & Logika
                   </p>
                 </div>
                 <button
@@ -399,6 +399,15 @@ export default function App() {
         {/* Halaman Kuis */}
         {page === "quiz" && soalAktif && (
           <div className={cardCls}>
+            <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden mb-4">
+              <div
+                className="h-full bg-[#58CC02] transition-all duration-300"
+                style={{
+                  width: `${((qIndex + (picked ? 1 : 0)) / questions.length) * 100}%`,
+                }}
+              />
+            </div>
+
             <div className="flex items-center justify-between mb-3">
               <div>
                 <p className={mutedCls}>{activeTopicTitle}</p>
