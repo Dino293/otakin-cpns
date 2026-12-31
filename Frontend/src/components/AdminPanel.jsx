@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
-const API_BASE = "http://localhost:8000/backend/api";
+const API_BASE =
+  window.location.hostname === "localhost"
+    ? "http://localhost:8000/backend/api"
+    : "/backend/api";
 
 export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGray }) {
   const [token, setToken] = useState(() => sessionStorage.getItem("otakin_admin_token") || "");
