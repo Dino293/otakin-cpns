@@ -212,14 +212,13 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
-  // Pengaturan terpusat (Tema, Kontras, Suara, Teks Besar, Multi-Bahasa)
+  // Pengaturan terpusat (Tema, Suara, Teks Besar, Multi-Bahasa)
   const [prefs, setPrefs] = useState(() => {
     const saved = localStorage.getItem("otakin_prefs");
     return saved
       ? JSON.parse(saved)
       : {
           theme: "light",
-          highContrast: false,
           sound: true,
           largeText: false,
           lang: "id",
@@ -274,9 +273,10 @@ export default function App() {
     root.dir = prefs.lang === "ar" ? "rtl" : "ltr";
   }, [prefs.theme, prefs.lang]);
 
-  // Pelindung Anti-Curang & Kunci Tombol Back (Aktif saat ujian berlangsung)
+  // Pelindung Anti-Curang + Alarm Bahaya + Kunci Back/Backspace (Aktif saat ujian)
   const { warningMsg, clearWarning } = useAntiCheat({
     isActive: page === "quiz",
+    soundEnabled: prefs.sound,
     maxViolations: 3,
     onMaxViolations: () => {
       alert("Batas pelanggaran (3x) tercapai. Ujian otomatis diselesaikan.");
@@ -535,7 +535,7 @@ export default function App() {
     <div
       className={`min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:bg-white ${
         prefs.largeText ? "text-lg" : "text-base"
-      } ${prefs.highContrast ? "contrast-125" : ""}`}
+      }`}
     >
       {/* Header & Hamburger Menu Adaptif (1 kolom Portrait / 2 kolom Landscape) */}
       <div className="print:hidden">
@@ -553,20 +553,25 @@ export default function App() {
         />
       </div>
 
-      {/* Peringatan Anti-Curang */}
+      {/* Popup Peringatan Bahaya (Danger) Anti-Curang */}
       {warningMsg && (
-        <div className="bg-red-600 text-white text-sm px-4 py-2.5 flex items-center justify-between gap-2 print:hidden">
-          <span className="font-medium">{warningMsg}</span>
-          <button
-            onClick={clearWarning}
-            className="text-xs font-bold underline shrink-0 cursor-pointer"
-          >
-            Tutup
-          </button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 print:hidden">
+          <div className="w-full max-w-md rounded-2xl bg-red-600 text-white p-6 shadow-2xl border-2 border-red-300 text-center">
+            <h3 className="text-xl font-extrabold uppercase tracking-wide">
+              Peringatan Bahaya!
+            </h3>
+            <p className="mt-2 text-sm font-medium text-red-50">{warningMsg}</p>
+            <button
+              onClick={clearWarning}
+              className="mt-5 w-full py-2.5 rounded-xl bg-white text-red-700 font-bold text-sm hover:bg-red-50 cursor-pointer"
+            >
+              Saya Mengerti, Lanjut Ujian
+            </button>
+          </div>
         </div>
       )}
 
-      <main className="max-w-4xl mx-auto p-4 pb-24 print:p-0">
+      <main className="max-w-7xl mx-auto p-4 sm:p-6 pb-24 print:p-0">
         {/* Status Ringkas Peserta + Tombol Ranking & Install PWA */}
         {page === "map" && (
           <div className="flex flex-wrap items-center justify-between gap-2 mb-5 print:hidden">
@@ -632,7 +637,7 @@ export default function App() {
             </div>
           ))}
 
-        {/* Halaman Beranda (Dashboard Baru + Sub-Materi + Bank Soal MySQL) */}
+        {/* Halaman Beranda (Dashboard Lebar + Sub-Materi + Bank Soal MySQL) */}
         {page === "map" && (
           <div className="space-y-6">
             <ExamDashboard
@@ -722,7 +727,7 @@ export default function App() {
 
         {/* Halaman Ujian / Kuis */}
         {page === "quiz" && soalAktif && (
-          <div className="space-y-4">
+          <div className="max-w-4xl mx-auto space-y-4">
             {/* Panel Navigasi Nomor Soal Ala CAT */}
             <div className={`${cardCls} p-3.5 print:hidden`}>
               <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -882,7 +887,7 @@ export default function App() {
 
         {/* Laporan Hasil Akhir & Cetak PDF */}
         {page === "result" && (
-          <div className={`${cardCls} print:border-0 print:shadow-none`}>
+          <div className={`max-w-3xl mx-auto ${cardCls} print:border-0 print:shadow-none`}>
             <div className="text-center border-b border-slate-200 dark:border-slate-800 pb-4">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Laporan Hasil Simulasi — OtakinCPNS
@@ -954,7 +959,7 @@ export default function App() {
 
         {/* Ranking Mingguan */}
         {page === "leaderboard" && (
-          <div className={cardCls}>
+          <div className={`max-w-3xl mx-auto ${cardCls}`}>
             <h2 className="text-xl font-bold mb-3">Ranking Mingguan</h2>
             {leaderboard.length === 0 ? (
               <p className={mutedCls}>Belum ada skor minggu ini.</p>

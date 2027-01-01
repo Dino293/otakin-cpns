@@ -1,7 +1,33 @@
 import { useEffect, useState, useRef } from "react";
 
+// Efek suara alarm bahaya (0 file MP3)
+function mainkanAlarmBahaya() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(620, ctx.currentTime + 0.15);
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.3);
+    gain.gain.setValueAtTime(0.22, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+
+    osc.start();
+    osc.stop(ctx.currentTime + 0.5);
+  } catch {
+    // Abaikan jika browser memblokir audio
+  }
+}
+
 export default function useAntiCheat({
   isActive = false,
+  soundEnabled = true,
   maxViolations = 3,
   onMaxViolations,
 }) {
@@ -9,7 +35,6 @@ export default function useAntiCheat({
   const [warningMsg, setWarningMsg] = useState("");
   const lastTriggerRef = useRef(0);
 
-  // Reset hitungan kalau ujian baru dimulai
   useEffect(() => {
     if (isActive) {
       setViolations(0);
@@ -20,41 +45,44 @@ export default function useAntiCheat({
   useEffect(() => {
     if (!isActive) return;
 
-    // Fungsi pencatat pelanggaran (jeda 1.5 detik biar tidak terhitung ganda)
+    const triggerAlarm = () => {
+      if (soundEnabled) mainkanAlarmBahaya();
+    };
+
     const addViolation = (reason) => {
       const now = Date.now();
       if (now - lastTriggerRef.current < 1500) return;
       lastTriggerRef.current = now;
 
+      triggerAlarm();
       setViolations((prev) => {
         const next = prev + 1;
-        setWarningMsg(
-          `Peringatan (${next}/${maxViolations}): ${reason}`
-        );
+        setWarningMsg(`BAHAYA (${next}/${maxViolations}): ${reason}`);
         if (next >= maxViolations && onMaxViolations) {
-          setTimeout(() => onMaxViolations(reason), 500);
+          setTimeout(() => onMaxViolations(reason), 600);
         }
         return next;
       });
     };
 
-    // 1. Matikan blok teks di seluruh layar saat ujian
+    // 1. Matikan blok teks
     document.body.classList.add("select-none");
 
-    // 2. Blokir Copy, Cut, Paste, dan Klik Kanan
+    // 2. Blokir Copy, Cut, Paste, Klik Kanan
     const blockAction = (e) => {
       e.preventDefault();
-      setWarningMsg("Copy-paste dan klik kanan dimatikan selama ujian.");
+      triggerAlarm();
+      setWarningMsg("BAHAYA: Copy-paste dan klik kanan dilarang saat ujian!");
     };
     document.addEventListener("copy", blockAction);
     document.addEventListener("cut", blockAction);
     document.addEventListener("paste", blockAction);
     document.addEventListener("contextmenu", blockAction);
 
-    // 3. Deteksi Pindah Tab atau Keluar Aplikasi
+    // 3. Deteksi Pindah Tab / Keluar Aplikasi
     const handleVisibility = () => {
       if (document.hidden) {
-        addViolation("Dilarang berpindah tab atau keluar dari aplikasi saat ujian!");
+        addViolation("Dilarang berpindah tab atau keluar aplikasi saat ujian!");
       }
     };
     const handleBlur = () => {
@@ -63,9 +91,20 @@ export default function useAntiCheat({
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("blur", handleBlur);
 
-    // 4. Deteksi Tombol Screenshot & Shortcut Curang
+    // 4. Blokir Backspace & Deteksi Screenshot / Shortcut Curang
     const handleKeyDown = (e) => {
       const key = e.key.toLowerCase();
+      const tag = e.target.tagName;
+      const isInput = tag === "INPUT" || tag === "TEXTAREA";
+
+      // Cegah tombol Backspace bikin mundur/bingung di Chrome
+      if (e.key === "Backspace" && !isInput) {
+        e.preventDefault();
+        triggerAlarm();
+        setWarningMsg("Tombol Backspace dikunci saat ujian. Klik tombol 'Selesai' untuk keluar.");
+        return;
+      }
+
       if (
         e.key === "PrintScreen" ||
         (e.ctrlKey && ["c", "v", "u", "p", "s"].includes(key)) ||
@@ -78,24 +117,22 @@ export default function useAntiCheat({
     };
     window.addEventListener("keydown", handleKeyDown);
 
-    // 5. Kunci Tombol Back (HP & Browser) agar tidak salah keluar
-    window.history.pushState(null, "", window.location.href);
+    // 5. Kunci Tombol Back Browser / HP
+    window.history.pushState({ examLock: true }, "", window.location.href);
     const handlePopState = () => {
-      window.history.pushState(null, "", window.location.href);
-      setWarningMsg(
-        "Tombol Kembali dikunci saat ujian. Klik tombol 'Selesai' jika ingin keluar."
-      );
+      window.history.pushState({ examLock: true }, "", window.location.href);
+      triggerAlarm();
+      setWarningMsg("Tombol Kembali (Back) dikunci saat ujian! Klik tombol 'Selesai' jika ingin keluar.");
     };
     window.addEventListener("popstate", handlePopState);
 
-    // 6. Tahan Refresh / Tutup Tab tidak sengaja
+    // 6. Tahan Refresh / Tutup Tab
     const handleBeforeUnload = (e) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
 
-    // Bersihkan semua aturan kalau ujian sudah selesai
     return () => {
       document.body.classList.remove("select-none");
       document.removeEventListener("copy", blockAction);
@@ -108,7 +145,7 @@ export default function useAntiCheat({
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-  }, [isActive, maxViolations, onMaxViolations]);
+  }, [isActive, soundEnabled, maxViolations, onMaxViolations]);
 
   return {
     violations,

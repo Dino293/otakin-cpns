@@ -53,19 +53,6 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
             </div>
           </div>
 
-          {/* Toggle Kontras Tinggi */}
-          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              {t(lang, "contrast")}
-            </span>
-            <input
-              type="checkbox"
-              checked={!!prefs.highContrast}
-              onChange={(e) => onUpdatePrefs({ highContrast: e.target.checked })}
-              className="w-5 h-5 accent-emerald-600 cursor-pointer"
-            />
-          </div>
-
           {/* Toggle Efek Suara */}
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">

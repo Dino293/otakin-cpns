@@ -21,7 +21,7 @@ export default function NavbarDrawer({
     <>
       {/* Header Atas */}
       <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
             onClick={onGoHome}
             className="text-lg font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
