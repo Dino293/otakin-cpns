@@ -206,10 +206,11 @@ export default function App() {
     window.location.hash === "#admin" ? "admin" : "map"
   );
 
-  // Modal Pengaturan, Profil, dan Chatbot
+  // Modal Pengaturan, Profil, Chatbot, dan Loading AI
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [loadingAI, setLoadingAI] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
   // Pengaturan terpusat (Tema, Suara, Teks Besar, Multi-Bahasa)
@@ -341,6 +342,46 @@ export default function App() {
     setTimeLeft(timerMinutes ? timerMinutes * 60 : null);
     setSyncMsg("");
     setPage("quiz");
+  }
+
+  // Ambil Soal Harian AI dari Gemini API (dengan cache MySQL & fallback lokal)
+  async function mulaiSoalHarianAI({ count = 10, difficulty = "netral" }) {
+    setLoadingAI(true);
+    try {
+      const res = await fetch(`${API_BASE}/ai_generate.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "daily",
+          count,
+          difficulty,
+          topic_id: 2,
+          topic_title: "Campuran SKD CPNS (TWK, TIU, TKP)",
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data?.questions?.length > 0) {
+        mulaiSesiUjian(
+          json.data.questions,
+          `${t(prefs.lang || "id", "dailyQuiz")} (${json.data.questions.length} Soal)`,
+          { mode: "daily", count: json.data.questions.length, difficulty },
+          null
+        );
+        return;
+      }
+    } catch {
+      // Fallback ke generator lokal jika offline atau API gagal
+    } finally {
+      setLoadingAI(false);
+    }
+
+    const fallbackList = generateDailyAI(count, difficulty);
+    mulaiSesiUjian(
+      fallbackList,
+      `${t(prefs.lang || "id", "dailyQuiz")} (${count} Soal - Mode Offline)`,
+      { mode: "daily", count, difficulty },
+      null
+    );
   }
 
   async function mulaiTopik(topic) {
@@ -553,6 +594,21 @@ export default function App() {
         />
       </div>
 
+      {/* Overlay Loading saat Gemini AI menyiapkan Soal Harian */}
+      {loadingAI && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-xl text-center max-w-sm w-full border border-slate-200 dark:border-slate-700">
+            <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <p className="font-bold text-slate-900 dark:text-white">
+              Menyiapkan Soal Harian AI...
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Menghubungkan ke server & database soal
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Popup Peringatan Bahaya (Danger) Anti-Curang */}
       {warningMsg && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 print:hidden">
@@ -643,15 +699,7 @@ export default function App() {
             <ExamDashboard
               lang={lang}
               dailyStats={dailyStats}
-              onStartDailyAI={({ count, difficulty }) => {
-                const list = generateDailyAI(count, difficulty);
-                mulaiSesiUjian(
-                  list,
-                  `${t(lang, "dailyQuiz")} (${count} Soal)`,
-                  { mode: "daily", count, difficulty },
-                  null
-                );
-              }}
+              onStartDailyAI={mulaiSoalHarianAI}
               onStartFullSKD={({ durationMinutes }) => {
                 const list = generateFullSKD("netral");
                 mulaiSesiUjian(
