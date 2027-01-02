@@ -12,8 +12,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $input  = json_decode(file_get_contents("php://input"), true);
 $action = trim($input['action'] ?? 'login');
 
+$allowedBgs = ['emerald', 'indigo', 'sunset', 'cyber', 'gold', 'ocean', 'crimson', 'sakura'];
+
 try {
     $db = (new Database())->getConnection();
+
+    // Cek ketersediaan kolom v3 (avatar_bg & is_active) dari migration_v3.sql
+    $colsStmt = $db->query("SHOW COLUMNS FROM users");
+    $userCols = array_column($colsStmt->fetchAll(PDO::FETCH_ASSOC), 'Field');
+    $hasAvatarBg = in_array('avatar_bg', $userCols, true);
+    $hasIsActive = in_array('is_active', $userCols, true);
+
+    $selectFields = "id, nik, email, full_name, avatar_url, role, total_xp, streak_days, hearts";
+    if ($hasAvatarBg) $selectFields .= ", avatar_bg";
+    if ($hasIsActive) $selectFields .= ", is_active";
 
     // 1. DAFTAR AKUN BARU (REGISTER UMUM)
     if ($action === 'register') {
@@ -52,10 +64,17 @@ try {
         $avatarUrl = 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=' . urlencode($fullName . $nik);
         $passHash  = password_hash($password, PASSWORD_DEFAULT);
 
-        $stmt = $db->prepare("
-            INSERT INTO users (nik, password_hash, email, full_name, avatar_url, role)
-            VALUES (:nik, :pass, :email, :name, :avatar, 'peserta')
-        ");
+        if ($hasAvatarBg) {
+            $stmt = $db->prepare("
+                INSERT INTO users (nik, password_hash, email, full_name, avatar_url, avatar_bg, role)
+                VALUES (:nik, :pass, :email, :name, :avatar, 'emerald', 'peserta')
+            ");
+        } else {
+            $stmt = $db->prepare("
+                INSERT INTO users (nik, password_hash, email, full_name, avatar_url, role)
+                VALUES (:nik, :pass, :email, :name, :avatar, 'peserta')
+            ");
+        }
         $stmt->execute([
             ':nik'    => $nik,
             ':pass'   => $passHash,
@@ -65,9 +84,10 @@ try {
         ]);
 
         $userId = $db->lastInsertId();
-        $userStmt = $db->prepare("SELECT id, nik, email, full_name, avatar_url, role, total_xp, streak_days, hearts FROM users WHERE id = :id");
+        $userStmt = $db->prepare("SELECT {$selectFields} FROM users WHERE id = :id");
         $userStmt->execute([':id' => $userId]);
         $user = $userStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$hasAvatarBg) $user['avatar_bg'] = 'emerald';
 
         Response::send(201, true, "Pendaftaran berhasil! Selamat belajar.", $user);
     }
@@ -82,7 +102,7 @@ try {
         }
 
         $stmt = $db->prepare("
-            SELECT id, nik, password_hash, email, full_name, avatar_url, role, total_xp, streak_days, hearts
+            SELECT {$selectFields}, password_hash
             FROM users WHERE nik = :nik LIMIT 1
         ");
         $stmt->execute([':nik' => $nik]);
@@ -92,55 +112,62 @@ try {
             Response::send(401, false, "NIK atau Password salah. Cek lagi ya.");
         }
 
+        if ($hasIsActive && isset($user['is_active']) && (int)$user['is_active'] === 0) {
+            Response::send(403, false, "Akun Anda sedang dinonaktifkan oleh Admin.");
+        }
+
         unset($user['password_hash']);
+        if (!$hasAvatarBg) $user['avatar_bg'] = 'emerald';
 
         Response::send(200, true, "Login berhasil! Selamat belajar.", $user);
     }
 
-    // 3. UPDATE PROFIL (NAMA, EMAIL GOOGLE, AVATAR, PASSWORD)
+    // 3. UPDATE PROFIL (NAMA, EMAIL GOOGLE, AVATAR, BACKGROUND, PASSWORD)
     if ($action === 'update_profile') {
         $userId   = (int)($input['user_id'] ?? 0);
         $fullName = trim($input['full_name'] ?? '');
         $email    = trim($input['email'] ?? '');
         $email    = $email !== '' ? strtolower($email) : null;
         $avatar   = trim($input['avatar_url'] ?? '');
+        $avatarBg = trim($input['avatar_bg'] ?? 'emerald');
         $newPass  = $input['new_password'] ?? '';
+
+        if (!in_array($avatarBg, $allowedBgs, true)) {
+            $avatarBg = 'emerald';
+        }
 
         if ($userId <= 0 || $fullName === '') {
             Response::send(400, false, "Data user atau nama tidak valid.");
+        }
+
+        $setSql = "full_name = :name, email = :email, avatar_url = :avatar";
+        $params = [
+            ':name'   => $fullName,
+            ':email'  => $email,
+            ':avatar' => $avatar,
+            ':id'     => $userId
+        ];
+
+        if ($hasAvatarBg) {
+            $setSql .= ", avatar_bg = :avatar_bg";
+            $params[':avatar_bg'] = $avatarBg;
         }
 
         if ($newPass !== '') {
             if (strlen($newPass) < 6) {
                 Response::send(400, false, "Password baru minimal 6 karakter.");
             }
-            $stmt = $db->prepare("
-                UPDATE users SET full_name = :name, email = :email, avatar_url = :avatar, password_hash = :pass
-                WHERE id = :id
-            ");
-            $stmt->execute([
-                ':name'   => $fullName,
-                ':email'  => $email,
-                ':avatar' => $avatar,
-                ':pass'   => password_hash($newPass, PASSWORD_DEFAULT),
-                ':id'     => $userId
-            ]);
-        } else {
-            $stmt = $db->prepare("
-                UPDATE users SET full_name = :name, email = :email, avatar_url = :avatar
-                WHERE id = :id
-            ");
-            $stmt->execute([
-                ':name'   => $fullName,
-                ':email'  => $email,
-                ':avatar' => $avatar,
-                ':id'     => $userId
-            ]);
+            $setSql .= ", password_hash = :pass";
+            $params[':pass'] = password_hash($newPass, PASSWORD_DEFAULT);
         }
 
-        $userStmt = $db->prepare("SELECT id, nik, email, full_name, avatar_url, role, total_xp, streak_days, hearts FROM users WHERE id = :id");
+        $stmt = $db->prepare("UPDATE users SET {$setSql} WHERE id = :id");
+        $stmt->execute($params);
+
+        $userStmt = $db->prepare("SELECT {$selectFields} FROM users WHERE id = :id");
         $userStmt->execute([':id' => $userId]);
         $user = $userStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$hasAvatarBg) $user['avatar_bg'] = $avatarBg;
 
         Response::send(200, true, "Profil berhasil diperbarui!", $user);
     }

@@ -6,6 +6,9 @@ export default function NavbarDrawer({
   lang = "id",
   onGoHome,
   onOpenProfile,
+  onOpenRadar,
+  onOpenAchievements,
+  onOpenStats,
   onOpenSettings,
   onOpenHelp,
   onLogout,
@@ -24,9 +27,14 @@ export default function NavbarDrawer({
         <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
             onClick={onGoHome}
-            className="text-lg font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+            className="flex items-center gap-2.5 text-lg font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
           >
-            OtakinCPNS
+            <img
+              src="/logo.png"
+              alt="OtakinCPNS"
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+            />
+            <span>OtakinCPNS</span>
           </button>
 
           <div className="flex items-center gap-3">
@@ -41,8 +49,18 @@ export default function NavbarDrawer({
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {/* Ikon 3 Garis Hamburger */}
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              <svg
+                className="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
               </svg>
             </button>
           </div>
@@ -59,7 +77,9 @@ export default function NavbarDrawer({
           <div className="w-80 landscape:w-[520px] sm:w-[460px] max-w-[90vw] h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 p-5 overflow-y-auto flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-5">
-                <span className="font-bold text-slate-900 dark:text-white">Menu</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Menu
+                </span>
                 <button
                   onClick={() => setOpen(false)}
                   className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
@@ -81,7 +101,7 @@ export default function NavbarDrawer({
                       `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${user?.nik || "otakin"}`
                     }
                     alt="Avatar"
-                    className="w-10 h-10 rounded-full border border-emerald-500 bg-white"
+                    className="w-10 h-10 rounded-full border border-emerald-500 bg-white shrink-0"
                   />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
@@ -93,7 +113,20 @@ export default function NavbarDrawer({
                   </div>
                 </button>
 
-                {/* Card 2: Beranda */}
+                {/* Card 2: Radar Potensi (Di Samping Profil) */}
+                <button
+                  onClick={() => handleAction(onOpenRadar)}
+                  className="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 hover:border-indigo-500 text-left transition cursor-pointer"
+                >
+                  <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+                    🕸️ Radar Potensi
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Grafik 6 sisi kemampuan
+                  </p>
+                </button>
+
+                {/* Card 3: Beranda */}
                 <button
                   onClick={() => handleAction(onGoHome)}
                   className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-left transition cursor-pointer"
@@ -106,7 +139,33 @@ export default function NavbarDrawer({
                   </p>
                 </button>
 
-                {/* Card 3: Pengaturan */}
+                {/* Card 4: Statistik & Perkembangan */}
+                <button
+                  onClick={() => handleAction(onOpenStats)}
+                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-left transition cursor-pointer"
+                >
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    📈 Statistik & Perkembangan
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Grafik nilai & riwayat KKM
+                  </p>
+                </button>
+
+                {/* Card 5: Achievement */}
+                <button
+                  onClick={() => handleAction(onOpenAchievements)}
+                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-left transition cursor-pointer"
+                >
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    🏆 Achievement
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Lencana & progres misi
+                  </p>
+                </button>
+
+                {/* Card 6: Pengaturan */}
                 <button
                   onClick={() => handleAction(onOpenSettings)}
                   className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-left transition cursor-pointer"
@@ -119,7 +178,7 @@ export default function NavbarDrawer({
                   </p>
                 </button>
 
-                {/* Card 4: Bantuan & Chatbot */}
+                {/* Card 7: Bantuan & Chatbot */}
                 <button
                   onClick={() => handleAction(onOpenHelp)}
                   className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-500 text-left transition cursor-pointer"

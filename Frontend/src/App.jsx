@@ -5,11 +5,19 @@ import {
   generateDailyAI,
 } from "./utils/proceduralGen";
 import { t } from "./utils/i18n";
+import { downloadScoreCardPNG } from "./utils/scoreCardCanvas";
+import { buildDuelShareLink, decodeDuelCode } from "./utils/duelCode";
+import { startLofi, stopLofi, setLofiVolume } from "./utils/lofiAudio";
 import AdminPanel from "./components/AdminPanel";
 import AuthScreen from "./components/AuthScreen";
 import NavbarDrawer from "./components/NavbarDrawer";
 import SettingsModal from "./components/SettingsModal";
 import ProfileModal from "./components/ProfileModal";
+import PotentialRadarModal from "./components/PotentialRadarModal";
+import WeaknessTrackerCard from "./components/WeaknessTrackerCard";
+import AchievementModal from "./components/AchievementModal";
+import StatsAnalyticsPage from "./components/StatsAnalyticsPage";
+import Fase3HubCards from "./components/Fase3HubCards";
 import ExamDashboard from "./components/ExamDashboard";
 import HelpChatbotModal from "./components/HelpChatbotModal";
 import useAntiCheat from "./hooks/useAntiCheat";
@@ -145,7 +153,7 @@ function FiguralView({ figural }) {
   );
 }
 
-// Ringkasan kategori untuk Laporan Cetak Skor
+// Ringkasan kategori untuk Laporan Cetak Skor + Radar Segi-6
 function hitungRekapSkor(questions, answersMap) {
   const rekap = {
     TWK: { jumlah: 0, benar: 0, skor: 0, maks: 0 },
@@ -153,26 +161,41 @@ function hitungRekapSkor(questions, answersMap) {
     TKP: { jumlah: 0, benar: 0, skor: 0, maks: 0 },
     SKB: { jumlah: 0, benar: 0, skor: 0, maks: 0 },
     SAINS: { jumlah: 0, benar: 0, skor: 0, maks: 0 },
+    PSIKOLOGI: { jumlah: 0, benar: 0, skor: 0, maks: 0 },
   };
+  const radarBuckets = {
+    TWK: { skor: 0, maks: 0 },
+    TIU_NUMERIK: { skor: 0, maks: 0 },
+    TIU_VERBAL: { skor: 0, maks: 0 },
+    TKP: { skor: 0, maks: 0 },
+    SAINS: { skor: 0, maks: 0 },
+    PSIKOLOGI: { skor: 0, maks: 0 },
+  };
+
   let totalBenar = 0;
   let totalSkor = 0;
   let totalMaks = 0;
 
   questions.forEach((q, idx) => {
-    const sub =
+    const sub = String(
       q.sub_category ||
-      (q.topic_id === 2
-        ? "TWK"
-        : q.topic_id === 3
-        ? "SAINS"
-        : q.topic_id === 5
-        ? "TKP"
-        : "TIU");
+        (q.topic_id === 2
+          ? "TWK"
+          : q.topic_id === 3
+          ? "SAINS"
+          : q.topic_id === 4
+          ? "PSIKOLOGI"
+          : q.topic_id === 5
+          ? "TKP"
+          : "TIU")
+    ).toUpperCase();
+
     let group = "TIU";
     if (sub.startsWith("TWK")) group = "TWK";
     else if (sub.startsWith("TKP")) group = "TKP";
     else if (sub.startsWith("SKB")) group = "SKB";
     else if (sub.startsWith("SAINS")) group = "SAINS";
+    else if (sub.startsWith("PSIKOLOGI")) group = "PSIKOLOGI";
 
     const picked = answersMap[idx];
     const isCorrect = picked === q.correct_option;
@@ -193,9 +216,38 @@ function hitungRekapSkor(questions, answersMap) {
     }
     totalSkor += poin;
     totalMaks += 5;
+
+    if (group === "TWK") {
+      radarBuckets.TWK.skor += poin;
+      radarBuckets.TWK.maks += 5;
+    } else if (group === "TKP") {
+      radarBuckets.TKP.skor += poin;
+      radarBuckets.TKP.maks += 5;
+    } else if (group === "SAINS") {
+      radarBuckets.SAINS.skor += poin;
+      radarBuckets.SAINS.maks += 5;
+    } else if (group === "PSIKOLOGI") {
+      radarBuckets.PSIKOLOGI.skor += poin;
+      radarBuckets.PSIKOLOGI.maks += 5;
+    } else if (group === "TIU") {
+      if (sub.includes("VERBAL") || sub.includes("SILOGISME") || sub.includes("ANALOGI")) {
+        radarBuckets.TIU_VERBAL.skor += poin;
+        radarBuckets.TIU_VERBAL.maks += 5;
+      } else {
+        radarBuckets.TIU_NUMERIK.skor += poin;
+        radarBuckets.TIU_NUMERIK.maks += 5;
+      }
+    }
   });
 
-  return { rekap, totalBenar, totalSkor, totalMaks };
+  const breakdown = {};
+  Object.entries(radarBuckets).forEach(([k, v]) => {
+    if (v.maks > 0) {
+      breakdown[k] = Math.round((v.skor / v.maks) * 100);
+    }
+  });
+
+  return { rekap, breakdown, totalBenar, totalSkor, totalMaks };
 }
 
 export default function App() {
@@ -206,14 +258,74 @@ export default function App() {
     window.location.hash === "#admin" ? "admin" : "map"
   );
 
-  // Modal Pengaturan, Profil, Chatbot, dan Loading AI
+  // Modal Pengaturan, Profil, Radar Potensi, Achievement, Chatbot, Loading AI, & Review
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showRadar, setShowRadar] = useState(false);
+  const [showAchievements, setShowAchievements] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [loadingAI, setLoadingAI] = useState(false);
+  const [showReview, setShowReview] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
-  // Pengaturan terpusat (Tema, Suara, Teks Besar, Multi-Bahasa)
+  // Filter Level Bank Soal Database
+  const [dbDifficulty, setDbDifficulty] = useState("semua");
+
+  // Riwayat Nilai Tryout
+  const [history, setHistory] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("otakin_history") || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  // Auto-Save Sesi Ujian (otakin_active_exam) agar aman saat halaman ter-refresh
+  const [savedExam, setSavedExam] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("otakin_active_exam") || "null");
+      if (raw && Array.isArray(raw.questions) && raw.questions.length > 0) {
+        return raw;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Fase 3: Bank Soal Salahku (Mistake Vault) & Rekor Speedrun 5 Menit
+  const [mistakes, setMistakes] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("otakin_mistakes") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [speedrunBest, setSpeedrunBest] = useState(() => {
+    const val = Number(localStorage.getItem("otakin_speedrun_best") || 0);
+    return Number.isFinite(val) ? val : 0;
+  });
+  const [flaggedMap, setFlaggedMap] = useState({});
+  const [crossedMap, setCrossedMap] = useState({});
+  const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
+  const [speedrunScore, setSpeedrunScore] = useState(0);
+  const [incomingDuel, setIncomingDuel] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get("duel");
+      return raw ? decodeDuelCode(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [duelShareNotice, setDuelShareNotice] = useState("");
+
+  // Fase 4: Cache "Trik Cepat 10 Detik" dari AI Gemini
+  const [aiTricks, setAiTricks] = useState({});
+  const [loadingTrickIdx, setLoadingTrickIdx] = useState(null);
+
+  // Pengaturan terpusat (Tema, Suara, Lo-Fi, 3 Ukuran Teks, Multi-Bahasa)
   const [prefs, setPrefs] = useState(() => {
     const saved = localStorage.getItem("otakin_prefs");
     return saved
@@ -221,6 +333,9 @@ export default function App() {
       : {
           theme: "light",
           sound: true,
+          lofi: false,
+          lofiVolume: 0.25,
+          textSize: "md",
           largeText: false,
           lang: "id",
         };
@@ -273,6 +388,62 @@ export default function App() {
     root.classList.toggle("dark", prefs.theme === "dark");
     root.dir = prefs.lang === "ar" ? "rtl" : "ltr";
   }, [prefs.theme, prefs.lang]);
+
+  // Fase 4: Kontrol Musik Fokus Lo-Fi (Web Audio API)
+  useEffect(() => {
+    if (prefs.lofi) {
+      startLofi(prefs.lofiVolume ?? 0.25);
+    } else {
+      stopLofi();
+    }
+    return () => stopLofi();
+  }, [prefs.lofi]);
+
+  useEffect(() => {
+    if (prefs.lofi) {
+      setLofiVolume(prefs.lofiVolume ?? 0.25);
+    }
+  }, [prefs.lofiVolume, prefs.lofi]);
+
+  // v3.1: Auto-Save progres ujian berjalan ke localStorage (termasuk timer & ragu-ragu)
+  useEffect(() => {
+    if (page !== "quiz" || questions.length === 0) return;
+    const snapshot = {
+      savedAt: Date.now(),
+      questions,
+      answersMap,
+      flaggedMap,
+      crossedMap,
+      qIndex,
+      timeLeft,
+      activeTopicTitle,
+      activeRunMeta,
+      combo,
+      maxCombo,
+      speedrunScore,
+      roundXp,
+    };
+    try {
+      localStorage.setItem("otakin_active_exam", JSON.stringify(snapshot));
+      setSavedExam(snapshot);
+    } catch {
+      // Abaikan jika penyimpanan lokal penuh
+    }
+  }, [
+    page,
+    questions,
+    answersMap,
+    flaggedMap,
+    crossedMap,
+    qIndex,
+    timeLeft,
+    activeTopicTitle,
+    activeRunMeta,
+    combo,
+    maxCombo,
+    speedrunScore,
+    roundXp,
+  ]);
 
   // Pelindung Anti-Curang + Alarm Bahaya + Kunci Back/Backspace (Aktif saat ujian)
   const { warningMsg, clearWarning } = useAntiCheat({
@@ -331,20 +502,159 @@ export default function App() {
     }
   }
 
+  // Fase 4: Tanya AI "Trik Cepat 10 Detik" untuk soal yang salah
+  async function mintaTrikCepatAI(idx, soal) {
+    if (!soal || aiTricks[idx] || loadingTrickIdx === idx) return;
+    setLoadingTrickIdx(idx);
+    const opts = soal.options || soal.options_json || {};
+    const correctText = opts[soal.correct_option] || "";
+
+    try {
+      const res = await fetch(`${API_BASE}/ai_trick.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question_text: soal.question_text,
+          correct_option: soal.correct_option,
+          correct_text: correctText,
+          explanation: soal.explanation || "",
+          category: soal.sub_category || activeTopicTitle,
+        }),
+      });
+      const json = await res.json();
+      const trick =
+        json.data?.trick ||
+        `Fokus ke kata kunci soal, eliminasi opsi ekstrem, lalu pilih ${soal.correct_option} (${correctText}).`;
+      setAiTricks((prev) => ({ ...prev, [idx]: trick }));
+    } catch {
+      setAiTricks((prev) => ({
+        ...prev,
+        [idx]: `Mode offline: Baca pertanyaan terakhir dulu, coret 2 opsi yang paling jauh, kunci utamanya adalah ${soal.correct_option} (${correctText}).`,
+      }));
+    } finally {
+      setLoadingTrickIdx(null);
+    }
+  }
+
   function mulaiSesiUjian(listSoal, title, meta = {}, timerMinutes = null) {
     setQuestions(listSoal);
     setActiveTopicTitle(title);
     setActiveRunMeta(meta);
     setQIndex(0);
     setAnswersMap({});
+    setFlaggedMap({});
+    setCrossedMap({});
+    setAiTricks({});
+    setLoadingTrickIdx(null);
+    setCombo(0);
+    setMaxCombo(0);
+    setSpeedrunScore(0);
+    setDuelShareNotice("");
     setRoundXp(0);
+    setShowReview(false);
     setStartTime(Date.now());
     setTimeLeft(timerMinutes ? timerMinutes * 60 : null);
     setSyncMsg("");
     setPage("quiz");
   }
 
-  // Ambil Soal Harian AI dari Gemini API (dengan cache MySQL & fallback lokal)
+  // v3.1: Lanjutkan atau hapus sesi ujian yang tersimpan otomatis
+  function lanjutkanUjianTersimpan() {
+    if (!savedExam) return;
+    setQuestions(savedExam.questions || []);
+    setAnswersMap(savedExam.answersMap || {});
+    setFlaggedMap(savedExam.flaggedMap || {});
+    setCrossedMap(savedExam.crossedMap || {});
+    setQIndex(savedExam.qIndex || 0);
+    setTimeLeft(savedExam.timeLeft ?? null);
+    setActiveTopicTitle(savedExam.activeTopicTitle || "Ujian Tersimpan");
+    setActiveRunMeta(savedExam.activeRunMeta || { mode: "campuran", count: 15, difficulty: "netral" });
+    setCombo(savedExam.combo || 0);
+    setMaxCombo(savedExam.maxCombo || 0);
+    setSpeedrunScore(savedExam.speedrunScore || 0);
+    setRoundXp(savedExam.roundXp || 0);
+    setAiTricks({});
+    setShowReview(false);
+    setStartTime(Date.now());
+    setPage("quiz");
+  }
+
+  function hapusUjianTersimpan() {
+    localStorage.removeItem("otakin_active_exam");
+    setSavedExam(null);
+  }
+
+  // Mulai Latihan Khusus dari Radar Potensi / Weakness Tracker
+  function mulaiLatihanKelemahan(modeKey, labelText) {
+    const list = buatPaketUjian(modeKey || "numerik", 15, "netral");
+    mulaiSesiUjian(list, `Latihan Perbaikan: ${labelText || modeKey.toUpperCase()} (15 Soal)`, {
+      mode: modeKey || "numerik",
+      count: 15,
+      difficulty: "netral",
+    });
+  }
+
+  // Fase 3: Mulai Latihan Ulang "Soal Salahku" (Spaced Repetition)
+  function mulaiSoalSalahku() {
+    if (mistakes.length === 0) return;
+    mulaiSesiUjian(
+      [...mistakes],
+      `Soal Salahku (${mistakes.length} Soal)`,
+      { mode: "mistakes", count: mistakes.length, difficulty: "campuran" },
+      null
+    );
+  }
+
+  // Fase 3: Mulai Mode "Speedrun 5 Menit" + Combo Scoring
+  function mulaiSpeedrun5Menit() {
+    const list = buatPaketUjian("campuran", 30, "netral");
+    mulaiSesiUjian(
+      list,
+      "Speedrun 5 Menit (30 Soal Kilat)",
+      { mode: "speedrun", count: 30, difficulty: "netral" },
+      5
+    );
+  }
+
+  // Fase 3: Terima Tantangan Duel Teman
+  function terimaDuel(duelObj) {
+    if (!duelObj) return;
+    const validModes = ["twk", "tkp", "numerik", "verbal", "silogisme", "figural", "skb", "sains", "campuran"];
+    const safeMode = validModes.includes(duelObj.mode) ? duelObj.mode : "campuran";
+    const list = buatPaketUjian(safeMode, duelObj.count || 15, duelObj.difficulty || "netral");
+    setIncomingDuel(null);
+    if (window.location.search.includes("duel=")) {
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    }
+    mulaiSesiUjian(
+      list,
+      `Duel vs ${duelObj.challengerName} (${duelObj.count || 15} Soal)`,
+      {
+        mode: safeMode,
+        count: duelObj.count || 15,
+        difficulty: duelObj.difficulty || "netral",
+        duel: duelObj,
+      },
+      null
+    );
+  }
+
+  // Fase 3: Toggle Ragu-Ragu & Coret Opsi CAT
+  function toggleRagu(idx) {
+    setFlaggedMap((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }
+
+  function toggleCoretOpsi(idx, huruf) {
+    setCrossedMap((prev) => ({
+      ...prev,
+      [idx]: {
+        ...(prev[idx] || {}),
+        [huruf]: !prev[idx]?.[huruf],
+      },
+    }));
+  }
+
+  // Ambil Soal Harian AI dari Gemini API
   async function mulaiSoalHarianAI({ count = 10, difficulty = "netral" }) {
     setLoadingAI(true);
     try {
@@ -370,7 +680,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback ke generator lokal jika offline atau API gagal
+      // Fallback ke generator lokal
     } finally {
       setLoadingAI(false);
     }
@@ -384,13 +694,25 @@ export default function App() {
     );
   }
 
+  // Mulai Bank Soal Database dengan Filter Level
   async function mulaiTopik(topic) {
-    const title = `${topic.category} — ${topic.title}`;
+    const labelLevel =
+      dbDifficulty === "semua"
+        ? "Semua Level"
+        : dbDifficulty === "netral"
+        ? "Biasa"
+        : dbDifficulty.replace("_", " ");
+    const title = `${topic.category} — ${topic.title} (${labelLevel})`;
+
     try {
-      const res = await fetch(`${API_BASE}/questions.php?topic_id=${topic.id}`);
+      const url =
+        dbDifficulty === "semua"
+          ? `${API_BASE}/questions.php?topic_id=${topic.id}`
+          : `${API_BASE}/questions.php?topic_id=${topic.id}&difficulty=${dbDifficulty}`;
+      const res = await fetch(url);
       const json = await res.json();
       if (json.success && json.data.length > 0) {
-        const normalized = json.data.map((q) => ({
+        let normalized = json.data.map((q) => ({
           ...q,
           options:
             q.options ||
@@ -398,17 +720,29 @@ export default function App() {
               ? JSON.parse(q.options_json)
               : q.options_json || {}),
         }));
-        mulaiSesiUjian(normalized, title, { mode: "topic", topic });
+        if (dbDifficulty !== "semua") {
+          const filtered = normalized.filter(
+            (q) => (q.difficulty || "netral").toLowerCase() === dbDifficulty
+          );
+          if (filtered.length > 0) normalized = filtered;
+        }
+        mulaiSesiUjian(normalized, title, {
+          mode: "topic",
+          topic,
+          difficulty: dbDifficulty,
+        });
         return;
       }
     } catch {
       // Fallback ke generator lokal
     }
-    const list = buatPaketUjian(topic.category.toLowerCase(), 15, "netral");
+
+    const fallbackDiff = dbDifficulty === "semua" ? "netral" : dbDifficulty;
+    const list = buatPaketUjian(topic.category.toLowerCase(), 15, fallbackDiff);
     mulaiSesiUjian(list, title, {
       mode: topic.category.toLowerCase(),
       count: 15,
-      difficulty: "netral",
+      difficulty: fallbackDiff,
     });
   }
 
@@ -419,13 +753,44 @@ export default function App() {
     if (!opts[huruf]) return;
 
     const isCorrect = huruf === soal.correct_option;
+    const isGoodTkp = soal.scores ? (soal.scores[huruf] || 0) >= 4 : isCorrect;
     const durasi = Math.round((Date.now() - startTime) / 1000);
 
     setAnswersMap((prev) => ({ ...prev, [qIndex]: huruf }));
-    if (prefs.sound) mainkanSuara(isCorrect ? "benar" : "salah");
+    if (prefs.sound) mainkanSuara(isGoodTkp ? "benar" : "salah");
     if (isCorrect) setRoundXp((xp) => xp + (durasi >= 2 ? 10 : 2));
 
-    // Update misi harian (jumlah soal dijawab hari ini)
+    // Fase 3: Update Mistake Vault
+    setMistakes((prev) => {
+      const key = soal.question_text;
+      let next = prev;
+      if (!isGoodTkp) {
+        const exists = prev.some((m) => m.question_text === key);
+        if (!exists) {
+          next = [{ ...soal, options: opts }, ...prev].slice(0, 100);
+        }
+      } else if (activeRunMeta.mode === "mistakes") {
+        next = prev.filter((m) => m.question_text !== key);
+      }
+      if (next !== prev) {
+        localStorage.setItem("otakin_mistakes", JSON.stringify(next));
+      }
+      return next;
+    });
+
+    // Fase 3: Combo Scoring khusus mode Speedrun 5 Menit
+    if (activeRunMeta.mode === "speedrun") {
+      if (isGoodTkp) {
+        const nextCombo = combo + 1;
+        const mult = Math.min(4, 1 + Math.floor(nextCombo / 3));
+        setCombo(nextCombo);
+        setMaxCombo((prevMax) => Math.max(prevMax, nextCombo));
+        setSpeedrunScore((prevScore) => prevScore + 10 * mult);
+      } else {
+        setCombo(0);
+      }
+    }
+
     updateDailyStats((prev) => ({
       ...prev,
       answeredToday: (prev.answeredToday || 0) + 1,
@@ -444,11 +809,92 @@ export default function App() {
   function selesaiRonde() {
     if (prefs.sound) mainkanSuara("selesai");
     setTimeLeft(null);
+    hapusUjianTersimpan();
+
     if (activeRunMeta.mode === "daily") {
       updateDailyStats({ dailyQuizDone: true });
     } else if (activeRunMeta.mode === "skd_110") {
       updateDailyStats({ skdDone: true });
     }
+
+    if (activeRunMeta.mode === "speedrun" && speedrunScore > speedrunBest) {
+      setSpeedrunBest(speedrunScore);
+      localStorage.setItem("otakin_speedrun_best", String(speedrunScore));
+    }
+
+    if (questions.length > 0) {
+      const {
+        rekap: r,
+        breakdown,
+        totalBenar: tb,
+        totalSkor: ts,
+        totalMaks: tm,
+      } = hitungRekapSkor(questions, answersMap);
+
+      const isSKD = activeRunMeta.mode === "skd_110";
+      const lulus = isSKD
+        ? r.TWK.skor >= 65 && r.TIU.skor >= 80 && r.TKP.skor >= 166
+        : tm > 0 && ts / tm >= 0.7;
+
+      const resolvedCategory = isSKD
+        ? "SKD"
+        : activeRunMeta.topic?.category
+        ? activeRunMeta.topic.category.toUpperCase()
+        : String(activeRunMeta.mode || "CAMPURAN").toUpperCase();
+
+      const accPct = tm > 0 ? Math.round((ts / tm) * 100) : 0;
+
+      const entry = {
+        id: Date.now(),
+        isoDate: new Date().toISOString(),
+        tanggal: new Date().toLocaleString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        paket: activeTopicTitle,
+        category: resolvedCategory,
+        level: activeRunMeta.difficulty || "netral",
+        skor: ts,
+        maks: tm,
+        correct: tb,
+        total: questions.length,
+        accuracy: accPct,
+        lulus,
+        passedBkn: isSKD ? lulus : false,
+        isAi: activeRunMeta.mode === "daily",
+        breakdown,
+        skdScores: isSKD
+          ? { twk: r.TWK.skor, tiu: r.TIU.skor, tkp: r.TKP.skor }
+          : undefined,
+      };
+
+      setHistory((prev) => {
+        const next = [entry, ...prev].slice(0, 50);
+        localStorage.setItem("otakin_history", JSON.stringify(next));
+        return next;
+      });
+
+      if (user?.id && navigator.onLine) {
+        fetch(`${API_BASE}/sessions.php`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: user.id,
+            paket: activeTopicTitle,
+            category: resolvedCategory,
+            level: activeRunMeta.difficulty || "netral",
+            skor: ts,
+            maks: tm,
+            accuracy: accPct,
+            lulus,
+          }),
+        }).catch(() => {});
+      }
+    }
+
     setPage("result");
   }
 
@@ -464,6 +910,7 @@ export default function App() {
   }
 
   function logout() {
+    stopLofi();
     localStorage.removeItem("otakin_user");
     setUser(null);
   }
@@ -509,7 +956,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, [page, timeLeft]);
 
-  // Ambil daftar topik dari MySQL (urutkan berdasarkan map_order: TKP tepat di bawah TWK)
+  // Ambil daftar topik dari MySQL
   useEffect(() => {
     if (!user) return;
     fetch(`${API_BASE}/questions.php?action=topics`)
@@ -525,7 +972,6 @@ export default function App() {
       .catch(() => setTopics([]));
   }, [user]);
 
-  // Jika belum login -> tampilkan halaman Login & Register baru
   if (!user) {
     return (
       <AuthScreen
@@ -540,10 +986,18 @@ export default function App() {
   }
 
   const lang = prefs.lang || "id";
+  const textSizeCls =
+    prefs.textSize === "sm"
+      ? "text-sm"
+      : prefs.textSize === "lg" || prefs.largeText
+      ? "text-lg"
+      : "text-base";
+
   const soalAktif = questions[qIndex];
   const opsiAktif = soalAktif?.options || soalAktif?.options_json || {};
   const picked = answersMap[qIndex] || null;
   const jumlahDijawab = Object.keys(answersMap).length;
+  const jumlahRagu = Object.values(flaggedMap).filter(Boolean).length;
   const levelInfo = getLevelInfo(user.total_xp);
   const { rekap, totalBenar, totalSkor, totalMaks } = hitungRekapSkor(
     questions,
@@ -551,7 +1005,49 @@ export default function App() {
   );
   const akurasi =
     questions.length > 0 ? Math.round((totalBenar / questions.length) * 100) : 0;
-  const lulusSimulasi = totalMaks > 0 && totalSkor / totalMaks >= 0.65;
+
+  const isSKDMode = activeRunMeta.mode === "skd_110";
+  const isSpeedrunMode = activeRunMeta.mode === "speedrun";
+  const pgTWK = rekap.TWK.skor >= 65;
+  const pgTIU = rekap.TIU.skor >= 80;
+  const pgTKP = rekap.TKP.skor >= 166;
+  const lulusBKN = pgTWK && pgTIU && pgTKP;
+  const lulusSimulasi = isSKDMode
+    ? lulusBKN
+    : totalMaks > 0 && totalSkor / totalMaks >= 0.65;
+
+  const duelResult = activeRunMeta.duel
+    ? {
+        challengerName: activeRunMeta.duel.challengerName,
+        challengerScore: activeRunMeta.duel.challengerScore,
+        challengerMaks: activeRunMeta.duel.challengerMaks,
+        challengerPct: activeRunMeta.duel.challengerPct,
+        verdict:
+          akurasi > activeRunMeta.duel.challengerPct
+            ? "MENANG!"
+            : akurasi === activeRunMeta.duel.challengerPct
+            ? "SERI!"
+            : "KALAH TIPIS",
+      }
+    : null;
+
+  function bagikanTantanganWA() {
+    const share = buildDuelShareLink({
+      name: user.full_name || "Pejuang CPNS",
+      mode: activeRunMeta.mode === "topic" ? "campuran" : activeRunMeta.mode || "campuran",
+      count: Math.min(questions.length || 15, 50),
+      difficulty: activeRunMeta.difficulty || "netral",
+      score: totalSkor,
+      maks: totalMaks,
+      pct: akurasi,
+      paket: activeTopicTitle,
+    });
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(share.url).catch(() => {});
+      setDuelShareNotice("Link duel disalin ke clipboard! Membuka WhatsApp...");
+    }
+    window.open(share.waUrl, "_blank", "noopener,noreferrer");
+  }
 
   const cardCls =
     "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm";
@@ -572,13 +1068,25 @@ export default function App() {
     { mode: "sains", label: "Sains Dasar" },
   ];
 
+  const filterLevelOpsi = [
+    { key: "semua", label: "Semua" },
+    { key: "mudah", label: "Mudah" },
+    { key: "netral", label: "Biasa" },
+    { key: "sulit", label: "Sulit" },
+    { key: "sangat_sulit", label: "Sangat Sulit" },
+  ];
+
+  const isPickedWrong =
+    picked &&
+    (soalAktif?.scores
+      ? (soalAktif.scores[picked] || 0) < 4
+      : picked !== soalAktif?.correct_option);
+
   return (
     <div
-      className={`min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:bg-white ${
-        prefs.largeText ? "text-lg" : "text-base"
-      }`}
+      className={`min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:bg-white ${textSizeCls}`}
     >
-      {/* Header & Hamburger Menu Adaptif (1 kolom Portrait / 2 kolom Landscape) */}
+      {/* Header & Hamburger Menu Adaptif */}
       <div className="print:hidden">
         <NavbarDrawer
           user={user}
@@ -588,6 +1096,9 @@ export default function App() {
             setPage("map");
           }}
           onOpenProfile={() => setShowProfile(true)}
+          onOpenRadar={() => setShowRadar(true)}
+          onOpenAchievements={() => setShowAchievements(true)}
+          onOpenStats={() => setPage("stats")}
           onOpenSettings={() => setShowSettings(true)}
           onOpenHelp={() => setShowHelp(true)}
           onLogout={logout}
@@ -628,7 +1139,7 @@ export default function App() {
       )}
 
       <main className="max-w-7xl mx-auto p-4 sm:p-6 pb-24 print:p-0">
-        {/* Status Ringkas Peserta + Tombol Ranking & Install PWA */}
+        {/* Status Ringkas Peserta + Quick Access */}
         {page === "map" && (
           <div className="flex flex-wrap items-center justify-between gap-2 mb-5 print:hidden">
             <div>
@@ -644,6 +1155,24 @@ export default function App() {
               <span className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                 Streak: {user.streak_days || 0} hari
               </span>
+              <button
+                onClick={() => setShowRadar(true)}
+                className="px-3 py-1.5 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
+              >
+                🕸️ {t(lang, "radar")}
+              </button>
+              <button
+                onClick={() => setShowAchievements(true)}
+                className="px-3 py-1.5 rounded-full bg-orange-500 text-white font-bold hover:bg-orange-600 cursor-pointer"
+              >
+                🏆 {t(lang, "achievements")}
+              </button>
+              <button
+                onClick={() => setPage("stats")}
+                className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-bold hover:bg-emerald-700 cursor-pointer"
+              >
+                📈 {t(lang, "stats")}
+              </button>
               <button
                 onClick={bukaRanking}
                 className="px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 cursor-pointer"
@@ -693,9 +1222,109 @@ export default function App() {
             </div>
           ))}
 
-        {/* Halaman Beranda (Dashboard Lebar + Sub-Materi + Bank Soal MySQL) */}
+        {/* Halaman Statistik & Perkembangan Pengerjaan */}
+        {page === "stats" && (
+          <StatsAnalyticsPage history={history} onBack={() => setPage("map")} />
+        )}
+
+        {/* Halaman Beranda */}
         {page === "map" && (
           <div className="space-y-6">
+            {/* v3.1: Banner Auto-Save Lanjutkan Ujian Sebelumnya */}
+            {savedExam && (
+              <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold uppercase tracking-wider">
+                    🔄 Auto-Save Ujian
+                  </span>
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
+                    {t(lang, "resumeExam")}: {savedExam.activeTopicTitle}
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    Terjawab {Object.keys(savedExam.answersMap || {}).length} /{" "}
+                    {savedExam.questions.length} soal
+                    {savedExam.timeLeft != null
+                      ? ` · Sisa waktu ${formatWaktu(savedExam.timeLeft)}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={lanjutkanUjianTersimpan}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    ▶ Lanjutkan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={hapusUjianTersimpan}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-red-500 text-xs font-bold cursor-pointer"
+                  >
+                    {t(lang, "discardExam")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Banner Tantangan Duel dari Link Teman (?duel=...) */}
+            {incomingDuel && (
+              <div className="rounded-2xl border-2 border-indigo-500 bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-extrabold uppercase tracking-wider">
+                    ⚔️ Tantangan Duel Masuk!
+                  </span>
+                  <h2 className="text-lg font-extrabold mt-1">
+                    {incomingDuel.challengerName} menantang kamu di {incomingDuel.paket}
+                  </h2>
+                  <p className="text-xs text-indigo-100 mt-0.5">
+                    {incomingDuel.count} soal · Target yang harus dikalahkan:{" "}
+                    <strong>
+                      {incomingDuel.challengerScore}/{incomingDuel.challengerMaks} (
+                      {incomingDuel.challengerPct}%)
+                    </strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => terimaDuel(incomingDuel)}
+                    className="px-4 py-2.5 rounded-xl bg-white text-indigo-700 font-extrabold text-xs hover:bg-indigo-50 cursor-pointer"
+                  >
+                    ⚔️ Terima Tantangan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIncomingDuel(null)}
+                    className="px-3 py-2.5 rounded-xl bg-black/20 hover:bg-black/35 text-white font-semibold text-xs cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Radar Kelemahan Otomatis */}
+            <WeaknessTrackerCard
+              history={history}
+              onStartDrill={mulaiLatihanKelemahan}
+              onOpenRadar={() => setShowRadar(true)}
+            />
+
+            {/* Hub Fitur Fase 3: Soal Salahku, Speedrun 5 Menit, & Tantang Teman */}
+            <Fase3HubCards
+              userName={user.full_name}
+              mistakesCount={mistakes.length}
+              speedrunBest={speedrunBest}
+              onStartMistakes={mulaiSoalSalahku}
+              onClearMistakes={() => {
+                localStorage.removeItem("otakin_mistakes");
+                setMistakes([]);
+              }}
+              onStartSpeedrun={mulaiSpeedrun5Menit}
+              onAcceptDuel={terimaDuel}
+            />
+
             <ExamDashboard
               lang={lang}
               dailyStats={dailyStats}
@@ -743,10 +1372,28 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bank Soal Database MySQL (Urutan TKP tepat di bawah TWK) */}
+            {/* Bank Soal Database MySQL dengan Filter Level */}
             {topics.length > 0 && (
               <div className={cardCls}>
-                <h3 className="text-base font-bold mb-3">Bank Soal Database</h3>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                  <h3 className="text-base font-bold">Bank Soal Database</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {filterLevelOpsi.map((lvl) => (
+                      <button
+                        key={lvl.key}
+                        type="button"
+                        onClick={() => setDbDifficulty(lvl.key)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                          dbDifficulty === lvl.key
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-500"
+                        }`}
+                      >
+                        {lvl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="space-y-2.5">
                   {topics.map((tp) => (
                     <div
@@ -770,18 +1417,86 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {/* Riwayat Nilai Tryout */}
+            {history.length > 0 && (
+              <div className={cardCls}>
+                <div className="flex items-center justify-between mb-3 gap-2">
+                  <h3 className="text-base font-bold">Riwayat Nilai Tryout (10 Terakhir)</h3>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPage("stats")}
+                      className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Lihat Statistik Lengkap →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        localStorage.removeItem("otakin_history");
+                        setHistory([]);
+                      }}
+                      className="text-xs font-semibold text-red-500 hover:underline cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {history.slice(0, 10).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-sm"
+                    >
+                      <div>
+                        <p className="font-semibold">{item.paket}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {item.tanggal}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold">
+                          {item.skor} / {item.maks}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                            item.lulus
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                          }`}
+                        >
+                          {item.lulus ? "Lulus" : "Latihan Lagi"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
         {/* Halaman Ujian / Kuis */}
         {page === "quiz" && soalAktif && (
           <div className="max-w-4xl mx-auto space-y-4">
-            {/* Panel Navigasi Nomor Soal Ala CAT */}
             <div className={`${cardCls} p-3.5 print:hidden`}>
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Terjawab: {jumlahDijawab} / {questions.length}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <span>
+                    Terjawab: {jumlahDijawab} / {questions.length}
+                  </span>
+                  {jumlahRagu > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-bold">
+                      🚩 {t(lang, "flagged")}: {jumlahRagu}
+                    </span>
+                  )}
+                  {isSpeedrunMode && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white font-extrabold">
+                      🔥 Combo {combo}x · Skor {speedrunScore}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   {timeLeft !== null && (
                     <span
@@ -805,6 +1520,7 @@ export default function App() {
               <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {questions.map((_, idx) => {
                   const sudah = Boolean(answersMap[idx]);
+                  const ragu = Boolean(flaggedMap[idx]);
                   const aktif = idx === qIndex;
                   return (
                     <button
@@ -817,6 +1533,8 @@ export default function App() {
                       className={`h-8 w-8 rounded-lg text-xs font-bold cursor-pointer border ${
                         aktif
                           ? "border-sky-500 bg-sky-500 text-white"
+                          : ragu
+                          ? "border-amber-500 bg-amber-400 text-slate-950"
                           : sudah
                           ? "border-emerald-500 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300"
                           : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -829,7 +1547,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Kartu Soal */}
             <div className={cardCls}>
               <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
                 <div
@@ -838,7 +1555,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <span className="inline-block rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1">
                     {soalAktif.sub_category || activeTopicTitle}
@@ -847,12 +1564,25 @@ export default function App() {
                     Soal {qIndex + 1} dari {questions.length}
                   </p>
                 </div>
-                <button
-                  onClick={() => bacaTeks(soalAktif.question_text)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Bacakan Soal
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleRagu(qIndex)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      flaggedMap[qIndex]
+                        ? "border-amber-500 bg-amber-400 text-slate-950"
+                        : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400"
+                    }`}
+                  >
+                    🚩 {flaggedMap[qIndex] ? `${t(lang, "flagged")} ✓` : t(lang, "flagged")}
+                  </button>
+                  <button
+                    onClick={() => bacaTeks(soalAktif.question_text)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Bacakan Soal
+                  </button>
+                </div>
               </div>
 
               <p className="mb-3 leading-relaxed font-medium">
@@ -860,7 +1590,6 @@ export default function App() {
               </p>
               <FiguralView figural={soalAktif.figural} />
 
-              {/* 5 Pilihan Jawaban (A–E) */}
               <div className="space-y-2 mt-4">
                 {Object.entries(opsiAktif).map(([huruf, teks]) => {
                   let warna =
@@ -874,21 +1603,46 @@ export default function App() {
                         "bg-red-50 dark:bg-red-900/30 border-red-500 text-red-900 dark:text-red-200";
                   }
                   const tkpSkor = soalAktif.scores ? soalAktif.scores[huruf] : null;
+                  const isCrossed = Boolean(crossedMap[qIndex]?.[huruf]);
                   return (
-                    <button
+                    <div
                       key={huruf}
                       onClick={() => pilihJawaban(huruf)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") pilihJawaban(huruf);
+                      }}
                       className={`w-full rounded-xl border-2 px-4 py-3 text-left font-medium cursor-pointer transition flex items-start justify-between gap-2 ${warna}`}
                     >
-                      <span>
+                      <span className={isCrossed && !picked ? "line-through opacity-45" : ""}>
                         <strong>{huruf}.</strong> {teks}
                       </span>
-                      {picked && tkpSkor !== null && (
-                        <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-700 px-2 py-0.5 text-xs font-bold">
-                          Skor {tkpSkor}
-                        </span>
-                      )}
-                    </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!picked && (
+                          <button
+                            type="button"
+                            title="Coret / eliminasi opsi ini"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCoretOpsi(qIndex, huruf);
+                            }}
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                              isCrossed
+                                ? "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600"
+                                : "bg-transparent text-slate-400 hover:text-rose-500 border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            {isCrossed ? "Batal" : `✂️ ${t(lang, "strikeOption")}`}
+                          </button>
+                        )}
+                        {picked && tkpSkor !== null && (
+                          <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-700 px-2 py-0.5 text-xs font-bold">
+                            Skor {tkpSkor}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -905,6 +1659,31 @@ export default function App() {
                   <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
                     {soalAktif.explanation}
                   </p>
+
+                  {isPickedWrong && (
+                    <div className="mt-3">
+                      {!aiTricks[qIndex] ? (
+                        <button
+                          type="button"
+                          disabled={loadingTrickIdx === qIndex}
+                          onClick={() => mintaTrikCepatAI(qIndex, soalAktif)}
+                          className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                        >
+                          {loadingTrickIdx === qIndex
+                            ? "⏳ Meminta Trik Cepat AI..."
+                            : `⚡ ${t(lang, "aiTrick")}`}
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/50 p-3 text-xs text-purple-950 dark:text-purple-100 whitespace-pre-line">
+                          <p className="font-extrabold text-purple-700 dark:text-purple-300 mb-1">
+                            ⚡ Trik Cepat 10 Detik (AI Gemini):
+                          </p>
+                          {aiTricks[qIndex]}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {syncMsg && (
                     <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">
                       {syncMsg}
@@ -933,7 +1712,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Laporan Hasil Akhir & Cetak PDF */}
+        {/* Laporan Hasil Akhir */}
         {page === "result" && (
           <div className={`max-w-3xl mx-auto ${cardCls} print:border-0 print:shadow-none`}>
             <div className="text-center border-b border-slate-200 dark:border-slate-800 pb-4">
@@ -941,7 +1720,13 @@ export default function App() {
                 Laporan Hasil Simulasi — OtakinCPNS
               </p>
               <h2 className="text-2xl font-bold mt-1">
-                {lulusSimulasi ? "Lulus Simulasi" : "Tetap Semangat Latihan"}
+                {isSKDMode
+                  ? lulusBKN
+                    ? "Lulus Passing Grade BKN"
+                    : "Belum Memenuhi Passing Grade"
+                  : lulusSimulasi
+                  ? "Lulus Simulasi"
+                  : "Tetap Semangat Latihan"}
               </h2>
               <p className={`${mutedCls} mt-1`}>
                 Peserta: <strong>{user.full_name}</strong> · Paket:{" "}
@@ -951,6 +1736,41 @@ export default function App() {
                 {new Date().toLocaleString("id-ID")}
               </p>
             </div>
+
+            {isSpeedrunMode && (
+              <div className="mt-4 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div>
+                  <p className="font-extrabold text-amber-800 dark:text-amber-300">
+                    ⚡ Skor Speedrun: {speedrunScore} poin
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    Max Combo: {maxCombo}x · Rekor Terbaik: {speedrunBest} poin
+                  </p>
+                </div>
+                {speedrunScore >= speedrunBest && speedrunScore > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-extrabold">
+                    🏆 REKOR BARU!
+                  </span>
+                )}
+              </div>
+            )}
+
+            {duelResult && (
+              <div className="mt-4 rounded-xl border-2 border-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 p-4 text-center">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                  ⚔️ Hasil Duel vs {duelResult.challengerName}
+                </p>
+                <p className="text-xl font-black text-indigo-900 dark:text-white mt-1">
+                  {duelResult.verdict}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                  Kamu: <strong>{akurasi}%</strong> ({totalSkor}/{totalMaks}) vs{" "}
+                  {duelResult.challengerName}:{" "}
+                  <strong>{duelResult.challengerPct}%</strong> (
+                  {duelResult.challengerScore}/{duelResult.challengerMaks})
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2 my-4 text-center">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
@@ -968,6 +1788,42 @@ export default function App() {
                 <p className="text-2xl font-bold text-amber-500">+{roundXp}</p>
               </div>
             </div>
+
+            {isSKDMode && (
+              <div className="mb-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3.5">
+                <h3 className="font-bold text-sm mb-2.5">
+                  Status Ambang Batas Resmi BKN (Passing Grade)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+                  {[
+                    { nama: "TWK", skor: rekap.TWK.skor, target: 65, lulus: pgTWK },
+                    { nama: "TIU", skor: rekap.TIU.skor, target: 80, lulus: pgTIU },
+                    { nama: "TKP", skor: rekap.TKP.skor, target: 166, lulus: pgTKP },
+                  ].map((pg) => (
+                    <div
+                      key={pg.nama}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="font-bold">{pg.nama}</p>
+                        <p className="text-xs text-slate-500">
+                          Skor {pg.skor} / Min {pg.target}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                          pg.lulus
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                            : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                        }`}
+                      >
+                        {pg.lulus ? "Lulus" : "Belum"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="mb-4">
               <h3 className="font-bold text-sm mb-2">Rincian Nilai per Kategori</h3>
@@ -993,6 +1849,53 @@ export default function App() {
 
             <div className="space-y-2 print:hidden">
               <button
+                type="button"
+                onClick={() => setShowReview((v) => !v)}
+                className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 font-semibold text-white text-sm cursor-pointer"
+              >
+                {showReview
+                  ? "Tutup Pembahasan Soal"
+                  : "Lihat Pembahasan Semua Soal"}
+              </button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadScoreCardPNG({
+                      userName: user.full_name,
+                      paketTitle: activeTopicTitle,
+                      totalSkor,
+                      totalMaks,
+                      akurasi,
+                      isSKDMode,
+                      rekap,
+                      lulusBKN,
+                      lulusSimulasi,
+                      speedrunScore: isSpeedrunMode ? speedrunScore : null,
+                      maxCombo,
+                      duelResult,
+                    })
+                  }
+                  className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 py-3 font-semibold text-white text-sm cursor-pointer"
+                >
+                  📥 {t(lang, "downloadCard")}
+                </button>
+                <button
+                  type="button"
+                  onClick={bagikanTantanganWA}
+                  className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 font-semibold text-white text-sm cursor-pointer"
+                >
+                  ⚔️ {t(lang, "duel")} (Share WA)
+                </button>
+              </div>
+              {duelShareNotice && (
+                <p className="text-center text-xs font-semibold text-purple-600 dark:text-purple-400">
+                  {duelShareNotice}
+                </p>
+              )}
+
+              <button
                 onClick={() => window.print()}
                 className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-3 font-semibold text-white text-sm cursor-pointer"
               >
@@ -1002,6 +1905,80 @@ export default function App() {
                 Kembali ke Beranda
               </button>
             </div>
+
+            {showReview && (
+              <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <h3 className="font-bold text-base">Pembahasan Semua Soal</h3>
+                {questions.map((q, idx) => {
+                  const jawab = answersMap[idx];
+                  const benar = jawab === q.correct_option;
+                  const opts = q.options || q.options_json || {};
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 text-sm space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">
+                          No. {idx + 1} · {q.sub_category || activeTopicTitle}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                            !jawab
+                              ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                              : benar
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                              : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                          }`}
+                        >
+                          {!jawab ? "Tidak Dijawab" : benar ? "Benar" : "Salah"}
+                        </span>
+                      </div>
+                      <p className="font-medium leading-relaxed">{q.question_text}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        Jawaban Kamu:{" "}
+                        <strong>
+                          {jawab ? `${jawab}. ${opts[jawab] || ""}` : "-"}
+                        </strong>
+                      </p>
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                        Kunci Jawaban:{" "}
+                        <strong>
+                          {q.correct_option}. {opts[q.correct_option] || ""}
+                        </strong>
+                      </p>
+                      <p className="text-xs bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2.5 text-slate-700 dark:text-slate-300">
+                        <strong>Pembahasan:</strong> {q.explanation}
+                      </p>
+
+                      {!benar && (
+                        <div className="pt-1 print:hidden">
+                          {!aiTricks[idx] ? (
+                            <button
+                              type="button"
+                              disabled={loadingTrickIdx === idx}
+                              onClick={() => mintaTrikCepatAI(idx, q)}
+                              className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              {loadingTrickIdx === idx
+                                ? "⏳ Meminta Trik AI..."
+                                : `⚡ ${t(lang, "aiTrick")}`}
+                            </button>
+                          ) : (
+                            <div className="rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/50 p-2.5 text-xs text-purple-950 dark:text-purple-100 whitespace-pre-line">
+                              <p className="font-extrabold text-purple-700 dark:text-purple-300 mb-1">
+                                ⚡ Trik Cepat 10 Detik (AI Gemini):
+                              </p>
+                              {aiTricks[idx]}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1035,7 +2012,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Tombol Chatbot Melayang di Sudut Kanan Bawah */}
+      {/* Tombol Chatbot Melayang */}
       {page !== "quiz" && (
         <button
           type="button"
@@ -1060,7 +2037,7 @@ export default function App() {
         </button>
       )}
 
-      {/* 3 Modal: Pengaturan, Profil, dan Chatbot Bantuan */}
+      {/* Modal: Pengaturan, Profil Game, Radar Potensi, Achievement, Chatbot */}
       <SettingsModal
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
@@ -1077,6 +2054,18 @@ export default function App() {
           setUser(updated);
           localStorage.setItem("otakin_user", JSON.stringify(updated));
         }}
+      />
+      <PotentialRadarModal
+        isOpen={showRadar}
+        onClose={() => setShowRadar(false)}
+        history={history}
+        onStartDrill={mulaiLatihanKelemahan}
+      />
+      <AchievementModal
+        isOpen={showAchievements}
+        onClose={() => setShowAchievements(false)}
+        history={history}
+        streak={user.streak_days || 0}
       />
       <HelpChatbotModal
         isOpen={showHelp}

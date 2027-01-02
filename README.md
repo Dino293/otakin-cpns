@@ -1,3 +1,4 @@
+
 # OtakinCPNS (v3)
 
 Aplikasi web simulasi & latihan CAT CPNS (PWA) berbasis **React 19 + Tailwind CSS v4**, **PHP 8+ Native OOP**, **MySQL**, dan **Gemini 2.5 Flash AI**. Dirancang menyerupai sistem CAT BKN dengan analitik radar kemampuan, gamifikasi penuh, musik fokus Lo-Fi, dan perlindungan anti-curang.
@@ -57,3 +58,4 @@ otakin-cpns/
         ├── hooks/      # useAntiCheat.js
         └── utils/      # proceduralGen.js, i18n.js, lofiAudio.js,
                         # scoreCardCanvas.js, duelCode.js, chatbotKnowledge.js
+```
