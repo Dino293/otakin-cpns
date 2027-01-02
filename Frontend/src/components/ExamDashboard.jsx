@@ -1,12 +1,12 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { t } from "../utils/i18n";
 
 const QUESTION_COUNTS = [15, 30, 50, 75, 100];
 const DIFFICULTIES = [
-  { id: "mudah", labelKey: "easy" },
-  { id: "netral", labelKey: "neutral" },
-  { id: "sulit", labelKey: "hard" },
-  { id: "sangat_sulit", labelKey: "veryHard" },
+  { id: "mudah", labelKey: "diffEasy" },
+  { id: "netral", labelKey: "diffNormal" },
+  { id: "sulit", labelKey: "diffHard" },
+  { id: "sangat_sulit", labelKey: "diffExtreme" },
 ];
 
 export default function ExamDashboard({
@@ -22,21 +22,21 @@ export default function ExamDashboard({
   const missions = [
     {
       id: "m1",
-      title: "Jawab 15 soal hari ini",
+      title: t(lang, "missionAnswer15"),
       progress: Math.min(dailyStats.answeredToday || 0, 15),
       target: 15,
       reward: "+50 XP",
     },
     {
       id: "m2",
-      title: "Selesaikan Soal Harian AI",
+      title: t(lang, "missionDailyAi"),
       progress: dailyStats.dailyQuizDone ? 1 : 0,
       target: 1,
       reward: "+75 XP",
     },
     {
       id: "m3",
-      title: "Coba 1 kali Simulasi SKD",
+      title: t(lang, "missionSkd"),
       progress: dailyStats.skdDone ? 1 : 0,
       target: 1,
       reward: "+150 XP",
@@ -45,16 +45,16 @@ export default function ExamDashboard({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Kolom Kiri (Lebar di Laptop): Kartu Ujian + Latihan Bebas */}
+      {/* Kolom Kiri: Kartu Ujian Utama + Latihan Kustom */}
       <div className="lg:col-span-7 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Card 1: Soal Harian AI */}
           <div className="p-5 rounded-2xl bg-emerald-600 text-white shadow-md flex flex-col justify-between">
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 mb-2">
-                Harian • 10–15 Soal
+                {t(lang, "dailyBadge")}
               </span>
-              <h2 className="text-xl font-bold">{t(lang, "dailyQuiz")}</h2>
+              <h2 className="text-xl font-bold">{t(lang, "dailyTitle")}</h2>
               <p className="text-sm text-emerald-100 mt-1">
                 {t(lang, "dailyDesc")}
               </p>
@@ -64,7 +64,7 @@ export default function ExamDashboard({
               onClick={() => onStartDailyAI && onStartDailyAI({ count: 12, difficulty })}
               className="mt-5 w-full py-2.5 rounded-xl bg-white text-emerald-700 font-semibold text-sm hover:bg-emerald-50 transition cursor-pointer"
             >
-              {t(lang, "start")}
+              {t(lang, "startPractice")}
             </button>
           </div>
 
@@ -72,9 +72,9 @@ export default function ExamDashboard({
           <div className="p-5 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white shadow-md border border-slate-700 flex flex-col justify-between">
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 mb-2">
-                Standar CAT BKN
+                {t(lang, "skdBadge")}
               </span>
-              <h2 className="text-xl font-bold">{t(lang, "skdFull")}</h2>
+              <h2 className="text-xl font-bold">{t(lang, "skdTitle")}</h2>
               <p className="text-sm text-slate-300 mt-1">
                 {t(lang, "skdDesc")}
               </p>
@@ -91,12 +91,12 @@ export default function ExamDashboard({
               }
               className="mt-5 w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition cursor-pointer"
             >
-              Mulai SKD 110 Soal
+              {t(lang, "startSkd")}
             </button>
           </div>
         </div>
 
-        {/* Pengaturan Latihan Bebas */}
+        {/* Pengaturan Latihan Kustom */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
           <div>
             <label className="block text-sm font-bold text-slate-900 dark:text-white mb-2.5">
@@ -136,7 +136,7 @@ export default function ExamDashboard({
                       : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
                   }`}
                 >
-                  {num} Soal
+                  {num} {t(lang, "questionsUnit")}
                 </button>
               ))}
             </div>
@@ -147,15 +147,15 @@ export default function ExamDashboard({
             onClick={() => onStartCustomExam && onStartCustomExam({ count, difficulty })}
             className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition cursor-pointer"
           >
-            {t(lang, "start")} ({count} Soal)
+            {t(lang, "startPractice")} ({count} {t(lang, "questionsUnit")})
           </button>
         </div>
       </div>
 
-      {/* Kolom Kanan (Lebar di Laptop): Misi Harian */}
+      {/* Kolom Kanan: Misi Harian */}
       <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
         <h3 className="text-base font-bold text-slate-900 dark:text-white mb-4">
-          {t(lang, "missions")}
+          {t(lang, "dailyMissions")}
         </h3>
         <div className="space-y-3">
           {missions.map((m) => {
@@ -177,7 +177,7 @@ export default function ExamDashboard({
                         : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
                     }`}
                   >
-                    {done ? "Selesai" : m.reward}
+                    {done ? t(lang, "done") : m.reward}
                   </span>
                 </div>
                 <div className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">

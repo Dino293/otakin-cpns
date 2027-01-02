@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { exportToCsv } from "../utils/exportCsv";
+import BulkImportQuestionsCard from "./BulkImportQuestionsCard";
 
 const API_BASE =
   window.location.hostname === "localhost"
@@ -505,6 +506,13 @@ export default function AdminPanel({ onBack, cardCls, inputCls, mutedCls, btnGra
       {/* TAB 1: BANK SOAL */}
       {tab === "questions" && (
         <div className="space-y-4">
+          <BulkImportQuestionsCard
+            apiBase={API_BASE}
+            token={token}
+            topicsList={topicsList}
+            onImported={() => loadAll(token)}
+          />
+
           <div className={cardCls}>
             <h3 className="font-extrabold mb-2">
               {editingId ? `Edit Soal #${editingId}` : "Tambah Soal Baru"}

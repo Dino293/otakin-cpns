@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OtakinCPNS — Simulasi CAT CPNS & SKD</title>
-    <meta name="description" content="Latihan & Simulasi CAT CPNS (TWK, TIU, TKP 110 Soal) dengan gamifikasi, anti-curang, dan soal harian AI." />
-
-    <!-- Privasi: Agar tidak terindeks mesin pencari -->
-    <meta name="robots" content="noindex, nofollow" />
-    <meta name="googlebot" content="noindex, nofollow" />
+    <meta
+      name="description"
+      content="Latihan & Simulasi CAT CPNS (TWK, TIU, TKP 110 Soal) dengan gamifikasi, anti-curang, dan soal harian AI."
+    />
+    <link rel="canonical" href="https://otakincpns.my.id/" />
 
     <!-- Logo Tab Browser (Favicon) & Tema PWA -->
     <link rel="icon" type="image/png" href="/logo.png" />
@@ -18,13 +18,59 @@
 
     <!-- Preview Rapi saat Link Dikirim ke WhatsApp / Sosmed -->
     <meta property="og:title" content="OtakinCPNS — Simulasi CAT CPNS & SKD" />
-    <meta property="og:description" content="Latihan SKD 110 soal mirip CAT BKN, 5 pilihan A–E, pembahasan lengkap, dan Misi Harian." />
+    <meta
+      property="og:description"
+      content="Latihan SKD 110 soal mirip CAT BKN, 5 pilihan A–E, pembahasan lengkap, dan Misi Harian."
+    />
     <meta property="og:image" content="https://otakincpns.my.id/logo.png" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://otakincpns.my.id" />
+    <meta property="og:url" content="https://otakincpns.my.id/" />
+    <meta property="og:site_name" content="OtakinCPNS" />
+    <meta property="og:locale" content="id_ID" />
+
+    <!-- Preview Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OtakinCPNS — Simulasi CAT CPNS & SKD" />
+    <meta
+      name="twitter:description"
+      content="Latihan SKD 110 soal mirip CAT BKN, 5 pilihan A–E, pembahasan lengkap, dan Misi Harian."
+    />
+    <meta name="twitter:image" content="https://otakincpns.my.id/logo.png" />
+
+    <!-- Terapkan Tema & Ukuran Font Sebelum Render (Anti-Kedip) -->
+    <script>
+      try {
+        const p = JSON.parse(localStorage.getItem("otakin_prefs") || "{}");
+        if (p.theme === "dark" || !p.theme) {
+          document.documentElement.classList.add("dark");
+        }
+        const sz = { sm: "14px", small: "14px", md: "16px", normal: "16px", lg: "18px", large: "18px" };
+        const key = String(p.textSize || (p.largeText ? "lg" : "md")).toLowerCase();
+        document.documentElement.style.fontSize = sz[key] || "16px";
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("/sw.js")
+            .then((reg) => {
+              reg.update();
+            })
+            .catch(() => {});
+
+          let refreshing = false;
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (refreshing) return;
+            refreshing = true;
+            window.location.reload();
+          });
+        });
+      }
+    </script>
   </body>
 </html>

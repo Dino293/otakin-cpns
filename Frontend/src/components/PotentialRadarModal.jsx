@@ -1,15 +1,15 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 const RADAR_AXES = [
-  { key: "TWK", label: "TWK", fullLabel: "Tes Wawasan Kebangsaan", drillMode: "twk" },
-  { key: "TIU_NUMERIK", label: "TIU Numerik", fullLabel: "TIU Numerik & Deret", drillMode: "numerik" },
-  { key: "TIU_VERBAL", label: "TIU Verbal", fullLabel: "TIU Verbal & Silogisme", drillMode: "verbal" },
-  { key: "TKP", label: "TKP", fullLabel: "Tes Karakteristik Pribadi", drillMode: "tkp" },
-  { key: "SAINS", label: "Sains", fullLabel: "Sains Dasar", drillMode: "sains" },
-  { key: "PSIKOLOGI", label: "Psikologi", fullLabel: "Psikologi & Logika", drillMode: "silogisme" },
+  { key: "TWK", label: "TWK", fullLabelId: "Tes Wawasan Kebangsaan", fullLabelEn: "National Insight Test (TWK)", drillMode: "twk" },
+  { key: "TIU_NUMERIK", label: "TIU Numerik", fullLabelId: "TIU Numerik & Deret", fullLabelEn: "TIU Numerical & Series", drillMode: "numerik" },
+  { key: "TIU_VERBAL", label: "TIU Verbal", fullLabelId: "TIU Verbal & Silogisme", fullLabelEn: "TIU Verbal & Syllogism", drillMode: "verbal" },
+  { key: "TKP", label: "TKP", fullLabelId: "Tes Karakteristik Pribadi", fullLabelEn: "Personal Characteristics (TKP)", drillMode: "tkp" },
+  { key: "SAINS", label: "Sains", fullLabelId: "Sains Dasar", fullLabelEn: "Basic Science", drillMode: "sains" },
+  { key: "PSIKOLOGI", label: "Psikologi", fullLabelId: "Psikologi & Logika", fullLabelEn: "Psychology & Logic", drillMode: "silogisme" },
 ];
 
-export function computeHexagonMetrics(history = []) {
+export function computeHexagonMetrics(history = [], lang = "id") {
   const buckets = {
     TWK: { sum: 0, count: 0 },
     TIU_NUMERIK: { sum: 0, count: 0 },
@@ -82,6 +82,7 @@ export function computeHexagonMetrics(history = []) {
     const b = buckets[axis.key];
     return {
       ...axis,
+      fullLabel: lang === "en" ? axis.fullLabelEn : axis.fullLabelId,
       value: b.count > 0 ? Math.round(b.sum / b.count) : 0,
       attempts: b.count,
     };
@@ -93,9 +94,11 @@ export default function PotentialRadarModal({
   onClose,
   history = [],
   onStartDrill,
+  lang = "id",
 }) {
   const [hoveredAxis, setHoveredAxis] = useState(null);
-  const metrics = useMemo(() => computeHexagonMetrics(history), [history]);
+  const metrics = useMemo(() => computeHexagonMetrics(history, lang), [history, lang]);
+  const isEn = lang === "en";
 
   const { strongest, weakest, averageScore, hasData } = useMemo(() => {
     const attempted = metrics.filter((m) => m.attempts > 0);
@@ -154,17 +157,17 @@ export default function PotentialRadarModal({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-slate-800/80 dark:to-slate-900">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              <span>🕸️</span>
-              <span>Statistik Potensi RPG</span>
-            </div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              {isEn ? "6-Axis Skill Mapping" : "Pemetaan Potensi 6 Sisi"}
+            </p>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-              Radar Potensi 6 Bidang CPNS
+              {isEn ? "CPNS Potential Radar" : "Radar Potensi 6 Bidang CPNS"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label={isEn ? "Close" : "Tutup"}
             className="w-9 h-9 rounded-full bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold cursor-pointer"
           >
             ✕
@@ -285,7 +288,7 @@ export default function PotentialRadarModal({
                           : "fill-rose-600 dark:fill-rose-400"
                       }`}
                     >
-                      {m.attempts > 0 ? `${m.value}%` : "Belum"}
+                      {m.attempts > 0 ? `${m.value}%` : isEn ? "None" : "Belum"}
                     </text>
                   </g>
                 );
@@ -299,7 +302,7 @@ export default function PotentialRadarModal({
                     {activeInfo.fullLabel}
                   </span>
                   <span className="ml-2 text-slate-500 dark:text-slate-400">
-                    ({activeInfo.attempts} sesi tercatat)
+                    ({activeInfo.attempts} {isEn ? "sessions" : "sesi tercatat"})
                   </span>
                 </div>
                 <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
@@ -313,54 +316,60 @@ export default function PotentialRadarModal({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70">
                 <p className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
-                  💪 Potensi Terkuat
+                  {isEn ? "Strongest Area" : "Potensi Terkuat"}
                 </p>
                 <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
                   {strongest.label}
                 </p>
                 <p className="text-xs font-bold text-emerald-600 dark:text-emerald-300">
-                  Akurasi {strongest.value}%
+                  {isEn ? "Accuracy" : "Akurasi"} {strongest.value}%
                 </p>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-800/70">
                 <p className="text-[11px] font-bold uppercase text-orange-700 dark:text-orange-400">
-                  🎯 Perlu Diperkuat
+                  {isEn ? "Needs Focus" : "Perlu Diperkuat"}
                 </p>
                 <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
                   {weakest.label}
                 </p>
                 <p className="text-xs font-bold text-orange-600 dark:text-orange-300">
-                  Akurasi {weakest.value}%
+                  {isEn ? "Accuracy" : "Akurasi"} {weakest.value}%
                 </p>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70">
                 <p className="text-[11px] font-bold uppercase text-sky-700 dark:text-sky-400">
-                  📊 Rata-Rata Global
+                  {isEn ? "Overall Average" : "Rata-Rata Global"}
                 </p>
                 <p className="mt-1 text-base font-extrabold text-slate-900 dark:text-white">
                   {averageScore}%
                 </p>
                 <p className="text-xs font-semibold text-sky-600 dark:text-sky-300">
-                  {averageScore >= 75 ? "Siap Tempur!" : "Terus Asah!"}
+                  {averageScore >= 75
+                    ? isEn ? "Exam Ready" : "Siap Tempur"
+                    : isEn ? "Keep Practicing" : "Terus Asah"}
                 </p>
               </div>
             </div>
           ) : (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-center">
               <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
-                Belum ada data potensi yang terekam!
+                {isEn ? "No potential data recorded yet." : "Belum ada data potensi yang terekam."}
               </p>
               <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                Selesaikan minimal 1 sesi latihan atau Simulasi SKD agar radar 6 bidang ini memetakan kekuatan dan kelemahanmu.
+                {isEn
+                  ? "Complete at least 1 practice or SKD simulation so this 6-axis radar can map your strengths and weaknesses."
+                  : "Selesaikan minimal 1 sesi latihan atau Simulasi SKD agar radar 6 bidang ini memetakan kekuatan dan kelemahanmu."}
               </p>
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tip: Klik titik pada segi-6 untuk melihat detail tiap bidang.
+              {isEn
+                ? "Tip: Click any point on the hexagon to inspect each area."
+                : "Tip: Klik titik pada segi-6 untuk melihat detail tiap bidang."}
             </p>
             {weakest && typeof onStartDrill === "function" && (
               <button
@@ -371,7 +380,7 @@ export default function PotentialRadarModal({
                 }}
                 className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 shadow-lg shadow-orange-500/25 transition cursor-pointer"
               >
-                ⚡ Latih {weakest.label} Sekarang
+                {isEn ? `Practice ${weakest.label} Now` : `Latih ${weakest.label} Sekarang`}
               </button>
             )}
           </div>

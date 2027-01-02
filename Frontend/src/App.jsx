@@ -20,6 +20,7 @@ import StatsAnalyticsPage from "./components/StatsAnalyticsPage";
 import Fase3HubCards from "./components/Fase3HubCards";
 import ExamDashboard from "./components/ExamDashboard";
 import HelpChatbotModal from "./components/HelpChatbotModal";
+import LeaderboardModal from "./components/LeaderboardModal";
 import useAntiCheat from "./hooks/useAntiCheat";
 
 const API_BASE =
@@ -258,12 +259,13 @@ export default function App() {
     window.location.hash === "#admin" ? "admin" : "map"
   );
 
-  // Modal Pengaturan, Profil, Radar Potensi, Achievement, Chatbot, Loading AI, & Review
+  // Modal Pengaturan, Profil, Radar Potensi, Achievement, Chatbot, Leaderboard, Loading AI, & Review
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showRadar, setShowRadar] = useState(false);
   const [showAchievements, setShowAchievements] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [loadingAI, setLoadingAI] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -331,10 +333,10 @@ export default function App() {
     return saved
       ? JSON.parse(saved)
       : {
-          theme: "light",
+          theme: "dark",
           sound: true,
           lofi: false,
-          lofiVolume: 0.25,
+          lofiVolume: 0.65,
           textSize: "md",
           largeText: false,
           lang: "id",
@@ -365,7 +367,7 @@ export default function App() {
     });
   };
 
-  // State Kuis, Timer CAT, Ranking, Topik MySQL
+  // State Kuis, Timer CAT, & Topik MySQL
   const [questions, setQuestions] = useState([]);
   const [answersMap, setAnswersMap] = useState({});
   const [qIndex, setQIndex] = useState(0);
@@ -373,7 +375,6 @@ export default function App() {
   const [timeLeft, setTimeLeft] = useState(null);
   const [roundXp, setRoundXp] = useState(0);
   const [syncMsg, setSyncMsg] = useState("");
-  const [leaderboard, setLeaderboard] = useState([]);
   const [topics, setTopics] = useState([]);
   const [activeTopicTitle, setActiveTopicTitle] = useState("Campuran Acak");
   const [activeRunMeta, setActiveRunMeta] = useState({
@@ -382,17 +383,33 @@ export default function App() {
     difficulty: "netral",
   });
 
-  // Terapkan Tema Terang/Gelap & Arah Bahasa (Arab = RTL)
+  // Terapkan Tema Terang/Gelap, Bahasa, & Ukuran Font Global (rem) pada root <html>
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", prefs.theme === "dark");
     root.dir = prefs.lang === "ar" ? "rtl" : "ltr";
-  }, [prefs.theme, prefs.lang]);
+    root.lang = prefs.lang || "id";
+
+    const sizeKey = String(prefs.textSize || (prefs.largeText ? "lg" : "md")).toLowerCase();
+    const sizeMap = {
+      sm: "14px",
+      small: "14px",
+      kecil: "14px",
+      md: "16px",
+      normal: "16px",
+      sedang: "16px",
+      lg: "18px",
+      large: "18px",
+      besar: "18px",
+      xl: "20px",
+    };
+    root.style.fontSize = sizeMap[sizeKey] || "16px";
+  }, [prefs.theme, prefs.lang, prefs.textSize, prefs.largeText]);
 
   // Fase 4: Kontrol Musik Fokus Lo-Fi (Web Audio API)
   useEffect(() => {
     if (prefs.lofi) {
-      startLofi(prefs.lofiVolume ?? 0.25);
+      startLofi(prefs.lofiVolume ?? 0.65);
     } else {
       stopLofi();
     }
@@ -401,7 +418,7 @@ export default function App() {
 
   useEffect(() => {
     if (prefs.lofi) {
-      setLofiVolume(prefs.lofiVolume ?? 0.25);
+      setLofiVolume(prefs.lofiVolume ?? 0.65);
     }
   }, [prefs.lofiVolume, prefs.lofi]);
 
@@ -514,8 +531,10 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          question: soal.question_text,
           question_text: soal.question_text,
           correct_option: soal.correct_option,
+          correct_answer: `${soal.correct_option}. ${correctText}`,
           correct_text: correctText,
           explanation: soal.explanation || "",
           category: soal.sub_category || activeTopicTitle,
@@ -599,18 +618,18 @@ export default function App() {
     if (mistakes.length === 0) return;
     mulaiSesiUjian(
       [...mistakes],
-      `Soal Salahku (${mistakes.length} Soal)`,
+      `Ulang Soal Salah (${mistakes.length} Soal)`,
       { mode: "mistakes", count: mistakes.length, difficulty: "campuran" },
       null
     );
   }
 
-  // Fase 3: Mulai Mode "Speedrun 5 Menit" + Combo Scoring
+  // Fase 3: Mulai Mode "Mode Kilat 5 Menit" + Combo Scoring
   function mulaiSpeedrun5Menit() {
     const list = buatPaketUjian("campuran", 30, "netral");
     mulaiSesiUjian(
       list,
-      "Speedrun 5 Menit (30 Soal Kilat)",
+      "Mode Kilat 5 Menit (30 Soal)",
       { mode: "speedrun", count: 30, difficulty: "netral" },
       5
     );
@@ -673,7 +692,7 @@ export default function App() {
       if (json.success && json.data?.questions?.length > 0) {
         mulaiSesiUjian(
           json.data.questions,
-          `${t(prefs.lang || "id", "dailyQuiz")} (${json.data.questions.length} Soal)`,
+          `${t(prefs.lang || "id", "dailyTitle")} (${json.data.questions.length} Soal)`,
           { mode: "daily", count: json.data.questions.length, difficulty },
           null
         );
@@ -688,7 +707,7 @@ export default function App() {
     const fallbackList = generateDailyAI(count, difficulty);
     mulaiSesiUjian(
       fallbackList,
-      `${t(prefs.lang || "id", "dailyQuiz")} (${count} Soal - Mode Offline)`,
+      `${t(prefs.lang || "id", "dailyTitle")} (${count} Soal - Mode Offline)`,
       { mode: "daily", count, difficulty },
       null
     );
@@ -883,12 +902,21 @@ export default function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             user_id: user.id,
+            mode: activeRunMeta.mode || "latihan",
+            topic_id: activeRunMeta.topic?.id || null,
             paket: activeTopicTitle,
             category: resolvedCategory,
             level: activeRunMeta.difficulty || "netral",
+            score: ts,
             skor: ts,
             maks: tm,
+            total_questions: questions.length,
+            correct_count: tb,
+            twk_score: r.TWK.skor,
+            tiu_score: r.TIU.skor,
+            tkp_score: r.TKP.skor,
             accuracy: accPct,
+            passed: lulus,
             lulus,
           }),
         }).catch(() => {});
@@ -898,15 +926,8 @@ export default function App() {
     setPage("result");
   }
 
-  async function bukaRanking() {
-    setPage("leaderboard");
-    try {
-      const res = await fetch(`${API_BASE}/sync.php?action=leaderboard`);
-      const json = await res.json();
-      if (json.success) setLeaderboard(json.data || []);
-    } catch {
-      setLeaderboard([]);
-    }
+  function bukaRanking() {
+    setShowLeaderboard(true);
   }
 
   function logout() {
@@ -986,12 +1007,6 @@ export default function App() {
   }
 
   const lang = prefs.lang || "id";
-  const textSizeCls =
-    prefs.textSize === "sm"
-      ? "text-sm"
-      : prefs.textSize === "lg" || prefs.largeText
-      ? "text-lg"
-      : "text-base";
 
   const soalAktif = questions[qIndex];
   const opsiAktif = soalAktif?.options || soalAktif?.options_json || {};
@@ -1024,10 +1039,10 @@ export default function App() {
         challengerPct: activeRunMeta.duel.challengerPct,
         verdict:
           akurasi > activeRunMeta.duel.challengerPct
-            ? "MENANG!"
+            ? lang === "en" ? "YOU WIN!" : "MENANG!"
             : akurasi === activeRunMeta.duel.challengerPct
-            ? "SERI!"
-            : "KALAH TIPIS",
+            ? lang === "en" ? "DRAW!" : "SERI!"
+            : lang === "en" ? "CLOSE CALL" : "KALAH TIPIS",
       }
     : null;
 
@@ -1044,7 +1059,11 @@ export default function App() {
     });
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(share.url).catch(() => {});
-      setDuelShareNotice("Link duel disalin ke clipboard! Membuka WhatsApp...");
+      setDuelShareNotice(
+        lang === "en"
+          ? "Duel link copied. Opening WhatsApp..."
+          : "Tautan duel disalin. Membuka WhatsApp..."
+      );
     }
     window.open(share.waUrl, "_blank", "noopener,noreferrer");
   }
@@ -1069,11 +1088,11 @@ export default function App() {
   ];
 
   const filterLevelOpsi = [
-    { key: "semua", label: "Semua" },
-    { key: "mudah", label: "Mudah" },
-    { key: "netral", label: "Biasa" },
-    { key: "sulit", label: "Sulit" },
-    { key: "sangat_sulit", label: "Sangat Sulit" },
+    { key: "semua", label: t(lang, "diffAll") },
+    { key: "mudah", label: t(lang, "diffEasy") },
+    { key: "netral", label: t(lang, "diffNormal") },
+    { key: "sulit", label: t(lang, "diffHard") },
+    { key: "sangat_sulit", label: t(lang, "diffExtreme") },
   ];
 
   const isPickedWrong =
@@ -1083,9 +1102,7 @@ export default function App() {
       : picked !== soalAktif?.correct_option);
 
   return (
-    <div
-      className={`min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:bg-white ${textSizeCls}`}
-    >
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 print:bg-white">
       {/* Header & Hamburger Menu Adaptif */}
       <div className="print:hidden">
         <NavbarDrawer
@@ -1099,6 +1116,7 @@ export default function App() {
           onOpenRadar={() => setShowRadar(true)}
           onOpenAchievements={() => setShowAchievements(true)}
           onOpenStats={() => setPage("stats")}
+          onOpenLeaderboard={bukaRanking}
           onOpenSettings={() => setShowSettings(true)}
           onOpenHelp={() => setShowHelp(true)}
           onLogout={logout}
@@ -1111,80 +1129,66 @@ export default function App() {
           <div className="rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-xl text-center max-w-sm w-full border border-slate-200 dark:border-slate-700">
             <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
             <p className="font-bold text-slate-900 dark:text-white">
-              Menyiapkan Soal Harian AI...
+              {lang === "en" ? "Preparing Daily AI Set..." : "Menyiapkan Soal Harian AI..."}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Menghubungkan ke server & database soal
+              {lang === "en"
+                ? "Connecting to question bank server"
+                : "Menghubungkan ke server & database soal"}
             </p>
           </div>
         </div>
       )}
 
-      {/* Popup Peringatan Bahaya (Danger) Anti-Curang */}
+      {/* Popup Peringatan Anti-Curang */}
       {warningMsg && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 print:hidden">
           <div className="w-full max-w-md rounded-2xl bg-red-600 text-white p-6 shadow-2xl border-2 border-red-300 text-center">
             <h3 className="text-xl font-extrabold uppercase tracking-wide">
-              Peringatan Bahaya!
+              {lang === "en" ? "Exam Warning" : "Peringatan Ujian"}
             </h3>
             <p className="mt-2 text-sm font-medium text-red-50">{warningMsg}</p>
             <button
               onClick={clearWarning}
               className="mt-5 w-full py-2.5 rounded-xl bg-white text-red-700 font-bold text-sm hover:bg-red-50 cursor-pointer"
             >
-              Saya Mengerti, Lanjut Ujian
+              {lang === "en" ? "Understood, Resume Exam" : "Saya Mengerti, Lanjut Ujian"}
             </button>
           </div>
         </div>
       )}
 
       <main className="max-w-7xl mx-auto p-4 sm:p-6 pb-24 print:p-0">
-        {/* Status Ringkas Peserta + Quick Access */}
+        {/* Header Beranda Ringkas & Tenang */}
         {page === "map" && (
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 print:hidden">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 {levelInfo.nama}
               </p>
-              <h1 className="text-xl font-bold">Halo, {user.full_name}</h1>
+              <h1 className="text-2xl font-bold tracking-tight">
+                {t(lang, "greeting")}, {user.full_name}
+              </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
               <span className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                 XP: {user.total_xp || 0}
               </span>
               <span className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                Streak: {user.streak_days || 0} hari
+                Streak: {user.streak_days || 0} {t(lang, "days")}
               </span>
               <button
-                onClick={() => setShowRadar(true)}
-                className="px-3 py-1.5 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
-              >
-                🕸️ {t(lang, "radar")}
-              </button>
-              <button
-                onClick={() => setShowAchievements(true)}
-                className="px-3 py-1.5 rounded-full bg-orange-500 text-white font-bold hover:bg-orange-600 cursor-pointer"
-              >
-                🏆 {t(lang, "achievements")}
-              </button>
-              <button
-                onClick={() => setPage("stats")}
-                className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-bold hover:bg-emerald-700 cursor-pointer"
-              >
-                📈 {t(lang, "stats")}
-              </button>
-              <button
                 onClick={bukaRanking}
-                className="px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold cursor-pointer transition"
               >
-                Ranking
+                {t(lang, "leaderboard")}
               </button>
               {installPrompt && (
                 <button
                   onClick={pasangPwa}
-                  className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-bold hover:bg-emerald-700 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer transition"
                 >
-                  Install App
+                  {t(lang, "installApp")}
                 </button>
               )}
             </div>
@@ -1217,34 +1221,35 @@ export default function App() {
                   setPage("map");
                 }}
               >
-                Kembali ke Beranda
+                {t(lang, "backHome")}
               </button>
             </div>
           ))}
 
         {/* Halaman Statistik & Perkembangan Pengerjaan */}
         {page === "stats" && (
-          <StatsAnalyticsPage history={history} onBack={() => setPage("map")} />
+          <StatsAnalyticsPage history={history} lang={lang} onBack={() => setPage("map")} />
         )}
 
-        {/* Halaman Beranda */}
+        {/* Halaman Beranda — Urutan Prioritas dari Aksi Utama ke Pelengkap */}
         {page === "map" && (
           <div className="space-y-6">
-            {/* v3.1: Banner Auto-Save Lanjutkan Ujian Sebelumnya */}
+            {/* Banner Auto-Save Lanjutkan Ujian */}
             {savedExam && (
-              <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="rounded-2xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold uppercase tracking-wider">
-                    🔄 Auto-Save Ujian
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold uppercase tracking-wider">
+                    {lang === "en" ? "Saved Session" : "Sesi Tersimpan"}
                   </span>
-                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
-                    {t(lang, "resumeExam")}: {savedExam.activeTopicTitle}
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white mt-1">
+                    {lang === "en" ? "Resume Exam" : "Lanjutkan Ujian"}: {savedExam.activeTopicTitle}
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                    Terjawab {Object.keys(savedExam.answersMap || {}).length} /{" "}
-                    {savedExam.questions.length} soal
+                    {lang === "en" ? "Answered" : "Terjawab"}{" "}
+                    {Object.keys(savedExam.answersMap || {}).length} / {savedExam.questions.length}{" "}
+                    {t(lang, "questionsUnit").toLowerCase()}
                     {savedExam.timeLeft != null
-                      ? ` · Sisa waktu ${formatWaktu(savedExam.timeLeft)}`
+                      ? ` · ${lang === "en" ? "Time left" : "Sisa waktu"} ${formatWaktu(savedExam.timeLeft)}`
                       : ""}
                   </p>
                 </div>
@@ -1252,16 +1257,16 @@ export default function App() {
                   <button
                     type="button"
                     onClick={lanjutkanUjianTersimpan}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    ▶ Lanjutkan
+                    {lang === "en" ? "Resume" : "Lanjutkan"}
                   </button>
                   <button
                     type="button"
                     onClick={hapusUjianTersimpan}
-                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-red-500 text-xs font-bold cursor-pointer"
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-red-500 text-xs font-semibold cursor-pointer"
                   >
-                    {t(lang, "discardExam")}
+                    {lang === "en" ? "Discard" : "Hapus"}
                   </button>
                 </div>
               </div>
@@ -1269,16 +1274,18 @@ export default function App() {
 
             {/* Banner Tantangan Duel dari Link Teman (?duel=...) */}
             {incomingDuel && (
-              <div className="rounded-2xl border-2 border-indigo-500 bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="rounded-2xl border border-indigo-500/60 bg-indigo-600 text-white p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-extrabold uppercase tracking-wider">
-                    ⚔️ Tantangan Duel Masuk!
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold uppercase tracking-wider">
+                    {lang === "en" ? "Incoming Duel" : "Tantangan Masuk"}
                   </span>
-                  <h2 className="text-lg font-extrabold mt-1">
-                    {incomingDuel.challengerName} menantang kamu di {incomingDuel.paket}
+                  <h2 className="text-lg font-bold mt-1">
+                    {incomingDuel.challengerName}{" "}
+                    {lang === "en" ? "challenged you on" : "menantang kamu pada"}{" "}
+                    {incomingDuel.paket}
                   </h2>
                   <p className="text-xs text-indigo-100 mt-0.5">
-                    {incomingDuel.count} soal · Target yang harus dikalahkan:{" "}
+                    {incomingDuel.count} {t(lang, "questionsUnit").toLowerCase()} · Target:{" "}
                     <strong>
                       {incomingDuel.challengerScore}/{incomingDuel.challengerMaks} (
                       {incomingDuel.challengerPct}%)
@@ -1289,42 +1296,22 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => terimaDuel(incomingDuel)}
-                    className="px-4 py-2.5 rounded-xl bg-white text-indigo-700 font-extrabold text-xs hover:bg-indigo-50 cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-white text-indigo-700 font-bold text-xs hover:bg-indigo-50 cursor-pointer"
                   >
-                    ⚔️ Terima Tantangan
+                    {lang === "en" ? "Accept Duel" : "Terima Tantangan"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setIncomingDuel(null)}
                     className="px-3 py-2.5 rounded-xl bg-black/20 hover:bg-black/35 text-white font-semibold text-xs cursor-pointer"
                   >
-                    Tutup
+                    {t(lang, "close")}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Radar Kelemahan Otomatis */}
-            <WeaknessTrackerCard
-              history={history}
-              onStartDrill={mulaiLatihanKelemahan}
-              onOpenRadar={() => setShowRadar(true)}
-            />
-
-            {/* Hub Fitur Fase 3: Soal Salahku, Speedrun 5 Menit, & Tantang Teman */}
-            <Fase3HubCards
-              userName={user.full_name}
-              mistakesCount={mistakes.length}
-              speedrunBest={speedrunBest}
-              onStartMistakes={mulaiSoalSalahku}
-              onClearMistakes={() => {
-                localStorage.removeItem("otakin_mistakes");
-                setMistakes([]);
-              }}
-              onStartSpeedrun={mulaiSpeedrun5Menit}
-              onAcceptDuel={terimaDuel}
-            />
-
+            {/* 1. AKSI UTAMA — Simulasi SKD 110 Soal, Soal Harian AI, Latihan Kustom, & Misi Harian */}
             <ExamDashboard
               lang={lang}
               dailyStats={dailyStats}
@@ -1349,9 +1336,37 @@ export default function App() {
               }}
             />
 
-            {/* Latihan Fokus Sub-Materi */}
+            {/* 2. MODE LATIHAN CERDAS — Analisis Kelemahan, Ulang Soal Salah, Mode Kilat, & Tantang Teman */}
+            <section className="space-y-4">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {t(lang, "smartPracticeTitle")}
+              </h2>
+
+              <WeaknessTrackerCard
+                history={history}
+                lang={lang}
+                onStartDrill={mulaiLatihanKelemahan}
+                onOpenRadar={() => setShowRadar(true)}
+              />
+
+              <Fase3HubCards
+                userName={user.full_name}
+                lang={lang}
+                mistakesCount={mistakes.length}
+                speedrunBest={speedrunBest}
+                onStartMistakes={mulaiSoalSalahku}
+                onClearMistakes={() => {
+                  localStorage.removeItem("otakin_mistakes");
+                  setMistakes([]);
+                }}
+                onStartSpeedrun={mulaiSpeedrun5Menit}
+                onAcceptDuel={terimaDuel}
+              />
+            </section>
+
+            {/* 3. LATIHAN FOKUS SUB-MATERI */}
             <div className={cardCls}>
-              <h3 className="text-base font-bold mb-3">Latihan Fokus Sub-Materi</h3>
+              <h3 className="text-base font-bold mb-3">{t(lang, "focusSubtopic")}</h3>
               <div className="flex flex-wrap gap-2">
                 {chipKategori.map((c) => (
                   <button
@@ -1372,11 +1387,11 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bank Soal Database MySQL dengan Filter Level */}
+            {/* 4. BANK SOAL DATABASE MYSQL DENGAN FILTER LEVEL */}
             {topics.length > 0 && (
               <div className={cardCls}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                  <h3 className="text-base font-bold">Bank Soal Database</h3>
+                  <h3 className="text-base font-bold">{t(lang, "questionBankDb")}</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {filterLevelOpsi.map((lvl) => (
                       <button
@@ -1410,7 +1425,7 @@ export default function App() {
                         onClick={() => mulaiTopik(tp)}
                         className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer"
                       >
-                        Mulai
+                        {t(lang, "start")}
                       </button>
                     </div>
                   ))}
@@ -1418,18 +1433,20 @@ export default function App() {
               </div>
             )}
 
-            {/* Riwayat Nilai Tryout */}
+            {/* 5. RIWAYAT NILAI TRYOUT */}
             {history.length > 0 && (
               <div className={cardCls}>
                 <div className="flex items-center justify-between mb-3 gap-2">
-                  <h3 className="text-base font-bold">Riwayat Nilai Tryout (10 Terakhir)</h3>
+                  <h3 className="text-base font-bold">
+                    {lang === "en" ? "Recent Tryout History" : "Riwayat Nilai Tryout (10 Terakhir)"}
+                  </h3>
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
                       onClick={() => setPage("stats")}
-                      className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                     >
-                      Lihat Statistik Lengkap →
+                      {lang === "en" ? "Full Statistics" : "Statistik Lengkap"}
                     </button>
                     <button
                       type="button"
@@ -1439,7 +1456,7 @@ export default function App() {
                       }}
                       className="text-xs font-semibold text-red-500 hover:underline cursor-pointer"
                     >
-                      Hapus
+                      {lang === "en" ? "Clear" : "Hapus"}
                     </button>
                   </div>
                 </div>
@@ -1460,13 +1477,15 @@ export default function App() {
                           {item.skor} / {item.maks}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                             item.lulus
                               ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
                               : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
                           }`}
                         >
-                          {item.lulus ? "Lulus" : "Latihan Lagi"}
+                          {item.lulus
+                            ? lang === "en" ? "Passed" : "Lulus"
+                            : lang === "en" ? "Keep Practicing" : "Latihan Lagi"}
                         </span>
                       </div>
                     </div>
@@ -1484,16 +1503,16 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <span>
-                    Terjawab: {jumlahDijawab} / {questions.length}
+                    {lang === "en" ? "Answered" : "Terjawab"}: {jumlahDijawab} / {questions.length}
                   </span>
                   {jumlahRagu > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-bold">
-                      🚩 {t(lang, "flagged")}: {jumlahRagu}
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">
+                      {lang === "en" ? "Flagged" : "Ragu-ragu"}: {jumlahRagu}
                     </span>
                   )}
                   {isSpeedrunMode && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-orange-500 text-white font-extrabold">
-                      🔥 Combo {combo}x · Skor {speedrunScore}
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
+                      Combo {combo}x · Skor {speedrunScore}
                     </span>
                   )}
                 </div>
@@ -1506,14 +1525,14 @@ export default function App() {
                           : "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300"
                       }`}
                     >
-                      Sisa Waktu: {formatWaktu(timeLeft)}
+                      {lang === "en" ? "Time Left" : "Sisa Waktu"}: {formatWaktu(timeLeft)}
                     </span>
                   )}
                   <button
                     onClick={selesaiRonde}
                     className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    Selesai
+                    {lang === "en" ? "Finish" : "Selesai"}
                   </button>
                 </div>
               </div>
@@ -1548,7 +1567,7 @@ export default function App() {
             </div>
 
             <div className={cardCls}>
-              <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
+              <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
                 <div
                   className="h-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${(jumlahDijawab / questions.length) * 100}%` }}
@@ -1557,30 +1576,33 @@ export default function App() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
-                  <span className="inline-block rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1">
+                  <span className="inline-block rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-1">
                     {soalAktif.sub_category || activeTopicTitle}
                   </span>
                   <p className="font-bold">
-                    Soal {qIndex + 1} dari {questions.length}
+                    {lang === "en" ? "Question" : "Soal"} {qIndex + 1}{" "}
+                    {lang === "en" ? "of" : "dari"} {questions.length}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => toggleRagu(qIndex)}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                       flaggedMap[qIndex]
                         ? "border-amber-500 bg-amber-400 text-slate-950"
                         : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400"
                     }`}
                   >
-                    🚩 {flaggedMap[qIndex] ? `${t(lang, "flagged")} ✓` : t(lang, "flagged")}
+                    {flaggedMap[qIndex]
+                      ? lang === "en" ? "Flagged" : "Ditandai Ragu"
+                      : lang === "en" ? "Flag" : "Ragu-ragu"}
                   </button>
                   <button
                     onClick={() => bacaTeks(soalAktif.question_text)}
                     className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    Bacakan Soal
+                    {lang === "en" ? "Read Aloud" : "Bacakan Soal"}
                   </button>
                 </div>
               </div>
@@ -1622,18 +1644,20 @@ export default function App() {
                         {!picked && (
                           <button
                             type="button"
-                            title="Coret / eliminasi opsi ini"
+                            title={lang === "en" ? "Cross out option" : "Coret opsi ini"}
                             onClick={(e) => {
                               e.stopPropagation();
                               toggleCoretOpsi(qIndex, huruf);
                             }}
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
                               isCrossed
                                 ? "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600"
                                 : "bg-transparent text-slate-400 hover:text-rose-500 border-slate-200 dark:border-slate-700"
                             }`}
                           >
-                            {isCrossed ? "Batal" : `✂️ ${t(lang, "strikeOption")}`}
+                            {isCrossed
+                              ? lang === "en" ? "Undo" : "Batal"
+                              : lang === "en" ? "Cross" : "Coret"}
                           </button>
                         )}
                         {picked && tkpSkor !== null && (
@@ -1653,8 +1677,8 @@ export default function App() {
                     {soalAktif.scores
                       ? `Pilihan kamu mendapat Skor ${soalAktif.scores[picked]} dari 5`
                       : picked === soalAktif.correct_option
-                      ? "Jawaban Benar (+5 Poin)"
-                      : `Belum tepat (Kunci: ${soalAktif.correct_option})`}
+                      ? lang === "en" ? "Correct Answer (+5 Points)" : "Jawaban Benar (+5 Poin)"
+                      : `${lang === "en" ? "Incorrect (Key" : "Belum tepat (Kunci"}: ${soalAktif.correct_option})`}
                   </p>
                   <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
                     {soalAktif.explanation}
@@ -1667,16 +1691,16 @@ export default function App() {
                           type="button"
                           disabled={loadingTrickIdx === qIndex}
                           onClick={() => mintaTrikCepatAI(qIndex, soalAktif)}
-                          className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-60"
                         >
                           {loadingTrickIdx === qIndex
-                            ? "⏳ Meminta Trik Cepat AI..."
-                            : `⚡ ${t(lang, "aiTrick")}`}
+                            ? lang === "en" ? "Getting AI Trick..." : "Meminta Trik Cepat AI..."
+                            : t(lang, "askAiTrick")}
                         </button>
                       ) : (
-                        <div className="rounded-xl border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/50 p-3 text-xs text-purple-950 dark:text-purple-100 whitespace-pre-line">
-                          <p className="font-extrabold text-purple-700 dark:text-purple-300 mb-1">
-                            ⚡ Trik Cepat 10 Detik (AI Gemini):
+                        <div className="rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 p-3 text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line">
+                          <p className="font-bold text-indigo-700 dark:text-indigo-300 mb-1">
+                            {lang === "en" ? "Quick AI Trick:" : "Trik Cepat AI:"}
                           </p>
                           {aiTricks[qIndex]}
                         </div>
@@ -1702,8 +1726,8 @@ export default function App() {
                       className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 font-semibold text-white text-sm transition cursor-pointer"
                     >
                       {qIndex + 1 < questions.length
-                        ? "Soal Berikutnya"
-                        : "Lihat Laporan Skor"}
+                        ? lang === "en" ? "Next Question" : "Soal Berikutnya"
+                        : lang === "en" ? "View Score Report" : "Lihat Laporan Skor"}
                     </button>
                   </div>
                 </div>
@@ -1712,25 +1736,25 @@ export default function App() {
           </div>
         )}
 
-        {/* Laporan Hasil Akhir */}
+        {/* Laporan Hasil Akhir — Tombol Bersih & Konsisten */}
         {page === "result" && (
           <div className={`max-w-3xl mx-auto ${cardCls} print:border-0 print:shadow-none`}>
             <div className="text-center border-b border-slate-200 dark:border-slate-800 pb-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Laporan Hasil Simulasi — OtakinCPNS
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {t(lang, "reportHeader")} — OtakinCPNS
               </p>
               <h2 className="text-2xl font-bold mt-1">
                 {isSKDMode
                   ? lulusBKN
-                    ? "Lulus Passing Grade BKN"
-                    : "Belum Memenuhi Passing Grade"
+                    ? lang === "en" ? "Passed BKN Passing Grade" : "Lulus Passing Grade BKN"
+                    : lang === "en" ? "Below Passing Grade" : "Belum Memenuhi Passing Grade"
                   : lulusSimulasi
-                  ? "Lulus Simulasi"
-                  : "Tetap Semangat Latihan"}
+                  ? lang === "en" ? "Simulation Passed" : "Lulus Simulasi"
+                  : lang === "en" ? "Keep Practicing" : "Tetap Semangat Latihan"}
               </h2>
               <p className={`${mutedCls} mt-1`}>
-                Peserta: <strong>{user.full_name}</strong> · Paket:{" "}
-                <strong>{activeTopicTitle}</strong>
+                {lang === "en" ? "Participant" : "Peserta"}: <strong>{user.full_name}</strong> ·{" "}
+                {lang === "en" ? "Package" : "Paket"}: <strong>{activeTopicTitle}</strong>
               </p>
               <p className="text-xs text-slate-400 mt-0.5">
                 {new Date().toLocaleString("id-ID")}
@@ -1738,34 +1762,35 @@ export default function App() {
             </div>
 
             {isSpeedrunMode && (
-              <div className="mt-4 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="mt-4 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div>
-                  <p className="font-extrabold text-amber-800 dark:text-amber-300">
-                    ⚡ Skor Speedrun: {speedrunScore} poin
+                  <p className="font-bold text-amber-800 dark:text-amber-300">
+                    {lang === "en" ? "Blitz Score" : "Skor Mode Kilat"}: {speedrunScore} poin
                   </p>
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    Max Combo: {maxCombo}x · Rekor Terbaik: {speedrunBest} poin
+                    Max Combo: {maxCombo}x · {lang === "en" ? "Best Record" : "Rekor Terbaik"}:{" "}
+                    {speedrunBest} poin
                   </p>
                 </div>
                 {speedrunScore >= speedrunBest && speedrunScore > 0 && (
-                  <span className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-extrabold">
-                    🏆 REKOR BARU!
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-bold">
+                    {lang === "en" ? "NEW RECORD" : "REKOR BARU"}
                   </span>
                 )}
               </div>
             )}
 
             {duelResult && (
-              <div className="mt-4 rounded-xl border-2 border-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 p-4 text-center">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
-                  ⚔️ Hasil Duel vs {duelResult.challengerName}
+              <div className="mt-4 rounded-xl border border-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 p-4 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                  {lang === "en" ? "Duel Result vs" : "Hasil Duel vs"} {duelResult.challengerName}
                 </p>
-                <p className="text-xl font-black text-indigo-900 dark:text-white mt-1">
+                <p className="text-xl font-bold text-indigo-900 dark:text-white mt-1">
                   {duelResult.verdict}
                 </p>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                  Kamu: <strong>{akurasi}%</strong> ({totalSkor}/{totalMaks}) vs{" "}
-                  {duelResult.challengerName}:{" "}
+                  {lang === "en" ? "You" : "Kamu"}: <strong>{akurasi}%</strong> ({totalSkor}/
+                  {totalMaks}) vs {duelResult.challengerName}:{" "}
                   <strong>{duelResult.challengerPct}%</strong> (
                   {duelResult.challengerScore}/{duelResult.challengerMaks})
                 </p>
@@ -1774,17 +1799,17 @@ export default function App() {
 
             <div className="grid grid-cols-3 gap-2 my-4 text-center">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-xs text-slate-500 font-semibold">Total Skor</p>
+                <p className="text-xs text-slate-500 font-semibold">{t(lang, "totalScore")}</p>
                 <p className="text-2xl font-bold text-emerald-600">
                   {totalSkor}/{totalMaks}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-xs text-slate-500 font-semibold">Akurasi</p>
+                <p className="text-xs text-slate-500 font-semibold">{t(lang, "accuracy")}</p>
                 <p className="text-2xl font-bold text-sky-600">{akurasi}%</p>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-xs text-slate-500 font-semibold">Bonus XP</p>
+                <p className="text-xs text-slate-500 font-semibold">{t(lang, "bonusXp")}</p>
                 <p className="text-2xl font-bold text-amber-500">+{roundXp}</p>
               </div>
             </div>
@@ -1792,7 +1817,9 @@ export default function App() {
             {isSKDMode && (
               <div className="mb-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3.5">
                 <h3 className="font-bold text-sm mb-2.5">
-                  Status Ambang Batas Resmi BKN (Passing Grade)
+                  {lang === "en"
+                    ? "Official BKN Passing Grade Status"
+                    : "Status Ambang Batas Resmi BKN"}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
                   {[
@@ -1811,13 +1838,13 @@ export default function App() {
                         </p>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                        className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                           pg.lulus
                             ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
                             : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
                         }`}
                       >
-                        {pg.lulus ? "Lulus" : "Belum"}
+                        {pg.lulus ? (lang === "en" ? "Pass" : "Lulus") : lang === "en" ? "Below" : "Belum"}
                       </span>
                     </div>
                   ))}
@@ -1826,7 +1853,7 @@ export default function App() {
             )}
 
             <div className="mb-4">
-              <h3 className="font-bold text-sm mb-2">Rincian Nilai per Kategori</h3>
+              <h3 className="font-bold text-sm mb-2">{t(lang, "categoryBreakdown")}</h3>
               <div className="space-y-1.5 text-sm">
                 {Object.entries(rekap)
                   .filter(([, v]) => v.jumlah > 0)
@@ -1837,7 +1864,9 @@ export default function App() {
                     >
                       <span className="font-semibold">
                         {nama}{" "}
-                        <span className={mutedCls}>({v.jumlah} soal)</span>
+                        <span className={mutedCls}>
+                          ({v.jumlah} {t(lang, "questionsUnit").toLowerCase()})
+                        </span>
                       </span>
                       <span className="font-bold">
                         Skor {v.skor} / {v.maks}
@@ -1847,18 +1876,17 @@ export default function App() {
               </div>
             </div>
 
-            <div className="space-y-2 print:hidden">
+            {/* Tombol Aksi Laporan — 1 Tombol Utama + 3 Tombol Sekunder Seragam */}
+            <div className="space-y-2.5 print:hidden">
               <button
                 type="button"
                 onClick={() => setShowReview((v) => !v)}
-                className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 font-semibold text-white text-sm cursor-pointer"
+                className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 font-semibold text-white text-sm cursor-pointer transition"
               >
-                {showReview
-                  ? "Tutup Pembahasan Soal"
-                  : "Lihat Pembahasan Semua Soal"}
+                {showReview ? t(lang, "hideReview") : t(lang, "showReview")}
               </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -1877,38 +1905,39 @@ export default function App() {
                       duelResult,
                     })
                   }
-                  className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 py-3 font-semibold text-white text-sm cursor-pointer"
+                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100 text-xs cursor-pointer transition"
                 >
-                  📥 {t(lang, "downloadCard")}
+                  {t(lang, "saveScoreCard")}
                 </button>
                 <button
                   type="button"
                   onClick={bagikanTantanganWA}
-                  className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 font-semibold text-white text-sm cursor-pointer"
+                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100 text-xs cursor-pointer transition"
                 >
-                  ⚔️ {t(lang, "duel")} (Share WA)
+                  {t(lang, "shareChallenge")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100 text-xs cursor-pointer transition"
+                >
+                  {t(lang, "printPdf")}
                 </button>
               </div>
               {duelShareNotice && (
-                <p className="text-center text-xs font-semibold text-purple-600 dark:text-purple-400">
+                <p className="text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   {duelShareNotice}
                 </p>
               )}
 
-              <button
-                onClick={() => window.print()}
-                className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-3 font-semibold text-white text-sm cursor-pointer"
-              >
-                Cetak / Simpan PDF Laporan Skor
-              </button>
               <button className={btnGray} onClick={() => setPage("map")}>
-                Kembali ke Beranda
+                {t(lang, "backHome")}
               </button>
             </div>
 
             {showReview && (
               <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                <h3 className="font-bold text-base">Pembahasan Semua Soal</h3>
+                <h3 className="font-bold text-base">{t(lang, "allExplanations")}</h3>
                 {questions.map((q, idx) => {
                   const jawab = answersMap[idx];
                   const benar = jawab === q.correct_option;
@@ -1923,7 +1952,7 @@ export default function App() {
                           No. {idx + 1} · {q.sub_category || activeTopicTitle}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                             !jawab
                               ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                               : benar
@@ -1931,24 +1960,29 @@ export default function App() {
                               : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
                           }`}
                         >
-                          {!jawab ? "Tidak Dijawab" : benar ? "Benar" : "Salah"}
+                          {!jawab
+                            ? t(lang, "unanswered")
+                            : benar
+                            ? t(lang, "correct")
+                            : t(lang, "wrong")}
                         </span>
                       </div>
                       <p className="font-medium leading-relaxed">{q.question_text}</p>
                       <p className="text-xs text-slate-600 dark:text-slate-400">
-                        Jawaban Kamu:{" "}
+                        {lang === "en" ? "Your Answer" : "Jawaban Kamu"}:{" "}
                         <strong>
                           {jawab ? `${jawab}. ${opts[jawab] || ""}` : "-"}
                         </strong>
                       </p>
                       <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                        Kunci Jawaban:{" "}
+                        {lang === "en" ? "Correct Answer" : "Kunci Jawaban"}:{" "}
                         <strong>
                           {q.correct_option}. {opts[q.correct_option] || ""}
                         </strong>
                       </p>
                       <p className="text-xs bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2.5 text-slate-700 dark:text-slate-300">
-                        <strong>Pembahasan:</strong> {q.explanation}
+                        <strong>{lang === "en" ? "Explanation" : "Pembahasan"}:</strong>{" "}
+                        {q.explanation}
                       </p>
 
                       {!benar && (
@@ -1958,16 +1992,16 @@ export default function App() {
                               type="button"
                               disabled={loadingTrickIdx === idx}
                               onClick={() => mintaTrikCepatAI(idx, q)}
-                              className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                             >
                               {loadingTrickIdx === idx
-                                ? "⏳ Meminta Trik AI..."
-                                : `⚡ ${t(lang, "aiTrick")}`}
+                                ? lang === "en" ? "Getting AI Trick..." : "Meminta Trik AI..."
+                                : t(lang, "askAiTrick")}
                             </button>
                           ) : (
-                            <div className="rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/50 p-2.5 text-xs text-purple-950 dark:text-purple-100 whitespace-pre-line">
-                              <p className="font-extrabold text-purple-700 dark:text-purple-300 mb-1">
-                                ⚡ Trik Cepat 10 Detik (AI Gemini):
+                            <div className="rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 p-2.5 text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line">
+                              <p className="font-bold text-indigo-700 dark:text-indigo-300 mb-1">
+                                {lang === "en" ? "Quick AI Trick:" : "Trik Cepat AI:"}
                               </p>
                               {aiTricks[idx]}
                             </div>
@@ -1981,35 +2015,6 @@ export default function App() {
             )}
           </div>
         )}
-
-        {/* Ranking Mingguan */}
-        {page === "leaderboard" && (
-          <div className={`max-w-3xl mx-auto ${cardCls}`}>
-            <h2 className="text-xl font-bold mb-3">Ranking Mingguan</h2>
-            {leaderboard.length === 0 ? (
-              <p className={mutedCls}>Belum ada skor minggu ini.</p>
-            ) : (
-              <div className="space-y-2">
-                {leaderboard.map((row, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 p-3"
-                  >
-                    <strong>
-                      #{idx + 1} {row.full_name}
-                    </strong>
-                    <span className="text-sm font-semibold">
-                      {row.weekly_xp} XP · {row.streak_days} hari
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <button className={btnGray} onClick={() => setPage("map")}>
-              Kembali
-            </button>
-          </div>
-        )}
       </main>
 
       {/* Tombol Chatbot Melayang */}
@@ -2017,7 +2022,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowHelp(true)}
-          aria-label="Buka Chatbot Bantuan"
+          aria-label={t(lang, "help")}
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 shadow-lg hover:shadow-xl transition active:scale-95 cursor-pointer print:hidden"
         >
           <svg
@@ -2033,11 +2038,11 @@ export default function App() {
               d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
             />
           </svg>
-          <span className="text-sm font-semibold hidden sm:inline">Bantuan</span>
+          <span className="text-sm font-semibold hidden sm:inline">{t(lang, "help")}</span>
         </button>
       )}
 
-      {/* Modal: Pengaturan, Profil Game, Radar Potensi, Achievement, Chatbot */}
+      {/* Modal: Pengaturan, Profil Game, Radar Potensi, Achievement, Chatbot, Leaderboard */}
       <SettingsModal
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
@@ -2059,6 +2064,7 @@ export default function App() {
         isOpen={showRadar}
         onClose={() => setShowRadar(false)}
         history={history}
+        lang={lang}
         onStartDrill={mulaiLatihanKelemahan}
       />
       <AchievementModal
@@ -2066,10 +2072,18 @@ export default function App() {
         onClose={() => setShowAchievements(false)}
         history={history}
         streak={user.streak_days || 0}
+        lang={lang}
       />
       <HelpChatbotModal
         isOpen={showHelp}
         onClose={() => setShowHelp(false)}
+        lang={lang}
+      />
+      <LeaderboardModal
+        isOpen={showLeaderboard}
+        onClose={() => setShowLeaderboard(false)}
+        currentUser={user}
+        lang={lang}
       />
     </div>
   );

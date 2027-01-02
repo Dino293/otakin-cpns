@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 const RARITY_STYLES = {
   common: {
@@ -23,7 +23,8 @@ const RARITY_STYLES = {
   },
 };
 
-export function evaluateAchievements({ history = [], streak = 0 }) {
+export function evaluateAchievements({ history = [], streak = 0, lang = "id" }) {
+  const isEn = lang === "en";
   const list = Array.isArray(history) ? history : [];
   const totalSessions = list.length;
 
@@ -95,8 +96,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "first_step",
       icon: "🚀",
-      title: "Langkah Pertama",
-      desc: "Selesaikan 1 sesi latihan atau simulasi CPNS.",
+      title: isEn ? "First Step" : "Langkah Pertama",
+      desc: isEn
+        ? "Complete 1 CPNS practice session or simulation."
+        : "Selesaikan 1 sesi latihan atau simulasi CPNS.",
       rarity: "common",
       xpReward: 50,
       current: Math.min(totalSessions, 1),
@@ -105,8 +108,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "streak_3",
       icon: "🔥",
-      title: "Pejuang Konsisten",
-      desc: "Pertahankan streak belajar 3 hari berturut-turut.",
+      title: isEn ? "Consistent Learner" : "Pejuang Konsisten",
+      desc: isEn
+        ? "Maintain a 3-day consecutive study streak."
+        : "Pertahankan streak belajar 3 hari berturut-turut.",
       rarity: "common",
       xpReward: 100,
       current: Math.min(streak, 3),
@@ -115,8 +120,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "ai_learner",
       icon: "🤖",
-      title: "Pembelajar AI",
-      desc: "Selesaikan minimal 1 sesi Soal Harian AI.",
+      title: isEn ? "AI Explorer" : "Pembelajar AI",
+      desc: isEn
+        ? "Complete at least 1 Daily AI Practice session."
+        : "Selesaikan minimal 1 sesi Soal Harian AI.",
       rarity: "common",
       xpReward: 100,
       current: triedAi ? 1 : 0,
@@ -125,8 +132,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "collector_100",
       icon: "📚",
-      title: "Kolektor 100 Soal",
-      desc: "Jawab akumulasi minimal 100 soal latihan.",
+      title: isEn ? "100-Question Collector" : "Kolektor 100 Soal",
+      desc: isEn
+        ? "Answer a cumulative total of at least 100 questions."
+        : "Jawab akumulasi minimal 100 soal latihan.",
       rarity: "rare",
       xpReward: 150,
       current: Math.min(totalQuestions, 100),
@@ -135,8 +144,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "explorer_5",
       icon: "🧭",
-      title: "Penjelajah 5 Bidang",
-      desc: "Coba semua kategori: TWK, TIU, TKP, Sains, dan Psikologi.",
+      title: isEn ? "5-Field Explorer" : "Penjelajah 5 Bidang",
+      desc: isEn
+        ? "Try all 5 categories: TWK, TIU, TKP, Science, and Psychology."
+        : "Coba semua kategori: TWK, TIU, TKP, Sains, dan Psikologi.",
       rarity: "rare",
       xpReward: 200,
       current: triedCategories.size,
@@ -145,8 +156,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "master_twk",
       icon: "🇮🇩",
-      title: "Pilar Kebangsaan",
-      desc: "Raih akurasi TWK minimal 85% dalam satu sesi.",
+      title: isEn ? "National Pillar" : "Pilar Kebangsaan",
+      desc: isEn
+        ? "Achieve at least 85% TWK accuracy in a single session."
+        : "Raih akurasi TWK minimal 85% dalam satu sesi.",
       rarity: "rare",
       xpReward: 200,
       current: Math.min(bestCatPct("TWK"), 85),
@@ -156,8 +169,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "master_tiu",
       icon: "🧠",
-      title: "Otak Kalkulator",
-      desc: "Raih akurasi TIU minimal 85% dalam satu sesi.",
+      title: isEn ? "Sharp Analyst" : "Otak Kalkulator",
+      desc: isEn
+        ? "Achieve at least 85% TIU accuracy in a single session."
+        : "Raih akurasi TIU minimal 85% dalam satu sesi.",
       rarity: "rare",
       xpReward: 200,
       current: Math.min(bestCatPct("TIU"), 85),
@@ -168,7 +183,9 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
       id: "master_tkp",
       icon: "🤝",
       title: "ASN BerAKHLAK",
-      desc: "Raih skor TKP minimal 85% dalam satu sesi.",
+      desc: isEn
+        ? "Achieve at least 85% TKP score in a single session."
+        : "Raih skor TKP minimal 85% dalam satu sesi.",
       rarity: "epic",
       xpReward: 250,
       current: Math.min(bestCatPct("TKP"), 85),
@@ -178,8 +195,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "streak_7",
       icon: "⚡",
-      title: "Disiplin Baja",
-      desc: "Belajar tanpa putus selama 7 hari berturut-turut.",
+      title: isEn ? "Iron Discipline" : "Disiplin Baja",
+      desc: isEn
+        ? "Study without breaking your streak for 7 consecutive days."
+        : "Belajar tanpa putus selama 7 hari berturut-turut.",
       rarity: "epic",
       xpReward: 300,
       current: Math.min(streak, 7),
@@ -188,8 +207,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "hardest_slayer",
       icon: "🐉",
-      title: "Penakluk Sangat Sulit",
-      desc: "Tuntaskan level Sangat Sulit dengan akurasi ≥ 75%.",
+      title: isEn ? "Extreme Mode Conqueror" : "Penakluk Sangat Sulit",
+      desc: isEn
+        ? "Finish Very Hard difficulty with at least 75% accuracy."
+        : "Tuntaskan level Sangat Sulit dengan akurasi ≥ 75%.",
       rarity: "epic",
       xpReward: 350,
       current: conqueredHardest ? 1 : 0,
@@ -198,8 +219,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "pass_bkn",
       icon: "🏅",
-      title: "Lulus Passing Grade BKN",
-      desc: "Tembus ambang batas resmi SKD (TWK ≥ 65, TIU ≥ 80, TKP ≥ 166).",
+      title: isEn ? "BKN Passing Grade" : "Lulus Passing Grade BKN",
+      desc: isEn
+        ? "Pass the official SKD thresholds (TWK ≥ 65, TIU ≥ 80, TKP ≥ 166)."
+        : "Tembus ambang batas resmi SKD (TWK ≥ 65, TIU ≥ 80, TKP ≥ 166).",
       rarity: "legendary",
       xpReward: 500,
       current: hasPassedBkn ? 1 : 0,
@@ -208,8 +231,10 @@ export function evaluateAchievements({ history = [], streak = 0 }) {
     {
       id: "perfect_score",
       icon: "👑",
-      title: "Legend ASN (Sempurna)",
-      desc: "Raih akurasi 100% dalam 1 sesi latihan (min. 5 soal).",
+      title: isEn ? "ASN Legend (Perfect)" : "Legend ASN (Sempurna)",
+      desc: isEn
+        ? "Score 100% accuracy in 1 practice session (min. 5 questions)."
+        : "Raih akurasi 100% dalam 1 sesi latihan (min. 5 soal).",
       rarity: "legendary",
       xpReward: 500,
       current: hasPerfect ? 1 : 0,
@@ -229,12 +254,14 @@ export default function AchievementModal({
   onClose,
   history = [],
   streak = 0,
+  lang = "id",
 }) {
   const [filter, setFilter] = useState("all");
+  const isEn = lang === "en";
 
   const achievements = useMemo(
-    () => evaluateAchievements({ history, streak }),
-    [history, streak]
+    () => evaluateAchievements({ history, streak, lang }),
+    [history, streak, lang]
   );
 
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
@@ -263,19 +290,22 @@ export default function AchievementModal({
         <div className="p-5 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/20 text-[11px] font-bold uppercase tracking-wider">
-                🏆 Hall of Fame
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-black/20 text-[11px] font-bold uppercase tracking-wider">
+                Hall of Fame
               </span>
               <h2 className="text-xl sm:text-2xl font-extrabold mt-1">
-                Lencana Pencapaian (Achievements)
+                {isEn ? "Achievements" : "Lencana Pencapaian"}
               </h2>
               <p className="text-xs text-white/90 mt-0.5">
-                {unlockedCount} dari {achievements.length} lencana terbuka · Bonus +{bonusXp} XP
+                {isEn
+                  ? `${unlockedCount} of ${achievements.length} badges unlocked · Bonus +${bonusXp} XP`
+                  : `${unlockedCount} dari ${achievements.length} lencana terbuka · Bonus +${bonusXp} XP`}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
+              aria-label={isEn ? "Close" : "Tutup"}
               className="w-9 h-9 rounded-full bg-black/25 hover:bg-black/40 text-white flex items-center justify-center font-bold cursor-pointer"
             >
               ✕
@@ -284,7 +314,7 @@ export default function AchievementModal({
 
           <div className="mt-4">
             <div className="flex justify-between text-xs font-bold mb-1">
-              <span>Progres Koleksi</span>
+              <span>{isEn ? "Collection Progress" : "Progres Koleksi"}</span>
               <span>{completionPct}%</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-black/25 overflow-hidden">
@@ -298,9 +328,9 @@ export default function AchievementModal({
 
         <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 bg-slate-50 dark:bg-slate-900/80">
           {[
-            { id: "all", label: `Semua (${achievements.length})` },
-            { id: "unlocked", label: `Terbuka (${unlockedCount})` },
-            { id: "locked", label: `Terkunci (${achievements.length - unlockedCount})` },
+            { id: "all", label: `${isEn ? "All" : "Semua"} (${achievements.length})` },
+            { id: "unlocked", label: `${isEn ? "Unlocked" : "Terbuka"} (${unlockedCount})` },
+            { id: "locked", label: `${isEn ? "Locked" : "Terkunci"} (${achievements.length - unlockedCount})` },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -363,7 +393,7 @@ export default function AchievementModal({
                           }
                         >
                           {item.unlocked
-                            ? "✓ Terbuka"
+                            ? isEn ? "✓ Unlocked" : "✓ Terbuka"
                             : `${item.current}${item.unit || ""}/${item.target}${item.unit || ""}`}
                         </span>
                         <span className="text-amber-600 dark:text-amber-400">+{item.xpReward} XP</span>

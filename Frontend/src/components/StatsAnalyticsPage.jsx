@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 const KKM_DEFAULT = 70;
 
-export function getScoreColorBand(scorePct) {
+export function getScoreColorBand(scorePct, lang = "id") {
+  const isEn = lang === "en";
   const val = Number(scorePct) || 0;
   if (val >= 85) {
     return {
       key: "green",
-      label: "Sangat Baik",
+      label: isEn ? "Excellent" : "Sangat Baik",
       badge: "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700",
       pill: "bg-emerald-500 text-white",
       dot: "#10b981",
@@ -16,7 +17,7 @@ export function getScoreColorBand(scorePct) {
   if (val >= 75) {
     return {
       key: "blue",
-      label: "Baik",
+      label: isEn ? "Good" : "Baik",
       badge: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-700",
       pill: "bg-blue-500 text-white",
       dot: "#3b82f6",
@@ -25,7 +26,7 @@ export function getScoreColorBand(scorePct) {
   if (val >= 65) {
     return {
       key: "yellow",
-      label: "Cukup",
+      label: isEn ? "Fair" : "Cukup",
       badge: "bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-700",
       pill: "bg-yellow-400 text-slate-950",
       dot: "#eab308",
@@ -34,7 +35,7 @@ export function getScoreColorBand(scorePct) {
   if (val >= 50) {
     return {
       key: "orange",
-      label: "Kurang",
+      label: isEn ? "Needs Work" : "Kurang",
       badge: "bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-700",
       pill: "bg-orange-500 text-white",
       dot: "#f97316",
@@ -42,7 +43,7 @@ export function getScoreColorBand(scorePct) {
   }
   return {
     key: "red",
-    label: "Perlu Remedial",
+    label: isEn ? "Remedial" : "Perlu Remedial",
     badge: "bg-red-100 text-red-800 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-700",
     pill: "bg-red-600 text-white",
     dot: "#ef4444",
@@ -57,27 +58,43 @@ function inferCategory(item) {
   if (text.includes("TKP")) return "TKP";
   if (text.includes("SAINS")) return "SAINS";
   if (text.includes("PSIKOLOGI")) return "PSIKOLOGI";
-  if (text.includes("TIU") || text.includes("NUMERIK") || text.includes("VERBAL") || text.includes("SILOGISME") || text.includes("FIGURAL")) {
+  if (
+    text.includes("TIU") ||
+    text.includes("NUMERIK") ||
+    text.includes("VERBAL") ||
+    text.includes("SILOGISME") ||
+    text.includes("FIGURAL")
+  ) {
     return "TIU";
   }
   return "CAMPURAN";
 }
 
-function normalizeLevelLabel(level, paketText = "") {
+function normalizeLevelKey(level, paketText = "") {
   const raw = String(level || paketText || "netral").toLowerCase();
-  if (raw.includes("sangat")) return "Sangat Sulit";
-  if (raw.includes("sulit")) return "Sulit";
-  if (raw.includes("mudah")) return "Mudah";
-  return "Netral";
+  if (raw.includes("sangat")) return "sangat_sulit";
+  if (raw.includes("sulit")) return "sulit";
+  if (raw.includes("mudah")) return "mudah";
+  return "netral";
 }
 
-function formatIndoDate(isoDate, fallbackTanggal) {
+function formatLevelLabel(levelKey, isEn) {
+  const map = {
+    mudah: isEn ? "Easy" : "Mudah",
+    netral: isEn ? "Normal" : "Biasa",
+    sulit: isEn ? "Hard" : "Sulit",
+    sangat_sulit: isEn ? "Very Hard" : "Sangat Sulit",
+  };
+  return map[levelKey] || (isEn ? "Normal" : "Biasa");
+}
+
+function formatSessionDate(isoDate, fallbackTanggal, isEn) {
   if (isoDate) {
     const d = new Date(isoDate);
     if (!Number.isNaN(d.getTime())) {
       try {
-        return new Intl.DateTimeFormat("id-ID", {
-          weekday: "long",
+        return new Intl.DateTimeFormat(isEn ? "en-US" : "id-ID", {
+          weekday: "short",
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -89,10 +106,10 @@ function formatIndoDate(isoDate, fallbackTanggal) {
       }
     }
   }
-  return fallbackTanggal || "Hari ini";
+  return fallbackTanggal || (isEn ? "Today" : "Hari ini");
 }
 
-function normalizeRecord(item, index) {
+function normalizeRecord(item, index, isEn) {
   const scorePct =
     item.accuracy != null
       ? Math.round(Number(item.accuracy))
@@ -101,41 +118,42 @@ function normalizeRecord(item, index) {
       : 0;
 
   const category = inferCategory(item);
-  const level = normalizeLevelLabel(item.level, item.paket);
+  const levelKey = normalizeLevelKey(item.level, item.paket);
   const kkm = Number(item.kkm || KKM_DEFAULT);
   const passed = item.lulus != null ? Boolean(item.lulus) : scorePct >= kkm;
 
   return {
     id: item.id || `rec-${index}`,
-    title: item.paket || item.title || `Latihan ${category}`,
+    title: item.paket || item.title || `${isEn ? "Practice" : "Latihan"} ${category}`,
     category,
-    level,
+    levelKey,
+    levelLabel: formatLevelLabel(levelKey, isEn),
     scorePct: Math.max(0, Math.min(100, scorePct)),
     rawScoreText:
-      item.maks > 0 ? `Skor ${item.skor ?? 0}/${item.maks}` : `${scorePct}%`,
+      item.maks > 0
+        ? `${isEn ? "Score" : "Skor"} ${item.skor ?? 0}/${item.maks}`
+        : `${scorePct}%`,
     kkm,
     passed,
-    dateRaw: item.isoDate || item.id || index,
-    dateFormatted: formatIndoDate(item.isoDate, item.tanggal),
+    dateFormatted: formatSessionDate(item.isoDate, item.tanggal, isEn),
   };
 }
 
-export default function StatsAnalyticsPage({ history = [], onBack }) {
+export default function StatsAnalyticsPage({ history = [], onBack, lang = "id" }) {
+  const isEn = lang === "en";
   const [catFilter, setCatFilter] = useState("ALL");
   const [levelFilter, setLevelFilter] = useState("ALL");
   const [activePointIdx, setActivePointIdx] = useState(null);
 
   const normalized = useMemo(
-    () => (Array.isArray(history) ? history : []).map((item, idx) => normalizeRecord(item, idx)),
-    [history]
+    () => (Array.isArray(history) ? history : []).map((item, idx) => normalizeRecord(item, idx, isEn)),
+    [history, isEn]
   );
 
   const filtered = useMemo(() => {
     return normalized.filter((r) => {
       const okCat = catFilter === "ALL" || r.category.includes(catFilter);
-      const okLvl =
-        levelFilter === "ALL" ||
-        r.level.toLowerCase() === levelFilter.toLowerCase();
+      const okLvl = levelFilter === "ALL" || r.levelKey === levelFilter;
       return okCat && okLvl;
     });
   }, [normalized, catFilter, levelFilter]);
@@ -146,7 +164,13 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
 
   const summary = useMemo(() => {
     if (filtered.length === 0) {
-      return { avg: 0, highest: 0, passRate: 0, delta: 0, trendLabel: "Belum ada data" };
+      return {
+        avg: 0,
+        highest: 0,
+        passRate: 0,
+        delta: 0,
+        trendLabel: isEn ? "No data yet" : "Belum ada data",
+      };
     }
     const avg = Math.round(filtered.reduce((s, r) => s + r.scorePct, 0) / filtered.length);
     const highest = Math.max(...filtered.map((r) => r.scorePct));
@@ -166,15 +190,15 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
 
     const trendLabel =
       chartSeries.length < 2
-        ? "Butuh ≥2 sesi"
+        ? isEn ? "Need ≥2 sessions" : "Butuh ≥2 sesi"
         : delta > 2
-        ? `Meningkat +${delta}%`
+        ? isEn ? `Up +${delta}%` : `Meningkat +${delta}%`
         : delta < -2
-        ? `Menurun ${delta}%`
-        : "Stabil";
+        ? isEn ? `Down ${delta}%` : `Menurun ${delta}%`
+        : isEn ? "Stable" : "Stabil";
 
     return { avg, highest, passRate, delta, trendLabel };
-  }, [filtered, chartSeries]);
+  }, [filtered, chartSeries, isEn]);
 
   const chartW = 640;
   const chartH = 220;
@@ -211,11 +235,11 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            📈 Analitik Performa Peserta
+          <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            {isEn ? "Performance Analytics" : "Analitik Performa Peserta"}
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-            Statistik & Perkembangan Nilai
+            {isEn ? "Score Statistics & Progress" : "Statistik & Perkembangan Nilai"}
           </h1>
         </div>
         {typeof onBack === "function" && (
@@ -224,32 +248,46 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
             onClick={onBack}
             className="px-4 py-2 rounded-xl text-sm font-bold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition cursor-pointer"
           >
-            ← Kembali ke Beranda
+            ← {isEn ? "Back to Home" : "Kembali ke Beranda"}
           </button>
         )}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Rata-Rata Nilai</p>
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            {isEn ? "Average Score" : "Rata-Rata Nilai"}
+          </p>
           <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{summary.avg}%</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Dari {filtered.length} sesi</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {isEn ? `From ${filtered.length} sessions` : `Dari ${filtered.length} sesi`}
+          </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Skor Tertinggi</p>
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            {isEn ? "Highest Score" : "Skor Tertinggi"}
+          </p>
           <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{summary.highest}%</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Rekor terbaikmu</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {isEn ? "Your personal best" : "Rekor terbaikmu"}
+          </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Tingkat Lulus KKM</p>
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            {isEn ? "Pass Rate" : "Tingkat Lulus KKM"}
+          </p>
           <p className="text-2xl font-extrabold text-blue-600 dark:text-blue-400 mt-1">{summary.passRate}%</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Target KKM ≥ {KKM_DEFAULT}%</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {isEn ? `Target ≥ ${KKM_DEFAULT}%` : `Target KKM ≥ ${KKM_DEFAULT}%`}
+          </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Tren Perkembangan</p>
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+            {isEn ? "Progress Trend" : "Tren Perkembangan"}
+          </p>
           <p
             className={`text-xl font-extrabold mt-1 ${
               summary.delta > 2
@@ -262,7 +300,9 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
             {summary.delta > 2 ? "↗ " : summary.delta < -2 ? "↘ " : "→ "}
             {summary.trendLabel}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Sesi baru vs sesi awal</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {isEn ? "Recent vs early sessions" : "Sesi baru vs sesi awal"}
+          </p>
         </div>
       </div>
 
@@ -270,15 +310,17 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-              Grafik Tren Perkembangan Skor
+              {isEn ? "Score Trend Chart" : "Grafik Tren Perkembangan Skor"}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Pantau apakah hasil pengerjaanmu makin membaik atau butuh evaluasi.
+              {isEn
+                ? "Track whether your practice performance is improving over time."
+                : "Pantau apakah hasil pengerjaanmu makin membaik atau butuh evaluasi."}
             </p>
           </div>
           {hoveredPoint && (
             <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100">
-              {hoveredPoint.item.category} ({hoveredPoint.item.level}):{" "}
+              {hoveredPoint.item.category} ({hoveredPoint.item.levelLabel}):{" "}
               <span className="text-emerald-600 dark:text-emerald-400">
                 {hoveredPoint.item.scorePct}%
               </span>
@@ -354,7 +396,7 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
               )}
 
               {points.map((p, idx) => {
-                const band = getScoreColorBand(p.item.scorePct);
+                const band = getScoreColorBand(p.item.scorePct, lang);
                 const isHovered = activePointIdx === idx;
                 return (
                   <g
@@ -387,7 +429,9 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
           </div>
         ) : (
           <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-            Belum ada riwayat pengerjaan untuk ditampilkan pada grafik tren.
+            {isEn
+              ? "No practice history yet to display on the trend chart."
+              : "Belum ada riwayat pengerjaan untuk ditampilkan pada grafik tren."}
           </div>
         )}
       </div>
@@ -399,8 +443,8 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
             onChange={(e) => setCatFilter(e.target.value)}
             className="px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
           >
-            <option value="ALL">Semua Kategori</option>
-            <option value="SKD">Simulasi SKD</option>
+            <option value="ALL">{isEn ? "All Categories" : "Semua Kategori"}</option>
+            <option value="SKD">{isEn ? "SKD Simulation" : "Simulasi SKD"}</option>
             <option value="TWK">TWK</option>
             <option value="TIU">TIU</option>
             <option value="TKP">TKP</option>
@@ -413,26 +457,26 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
             onChange={(e) => setLevelFilter(e.target.value)}
             className="px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100"
           >
-            <option value="ALL">Semua Level</option>
-            <option value="Mudah">Mudah</option>
-            <option value="Netral">Netral</option>
-            <option value="Sulit">Sulit</option>
-            <option value="Sangat Sulit">Sangat Sulit</option>
+            <option value="ALL">{isEn ? "All Levels" : "Semua Level"}</option>
+            <option value="mudah">{isEn ? "Easy" : "Mudah"}</option>
+            <option value="netral">{isEn ? "Normal" : "Biasa"}</option>
+            <option value="sulit">{isEn ? "Hard" : "Sulit"}</option>
+            <option value="sangat_sulit">{isEn ? "Very Hard" : "Sangat Sulit"}</option>
           </select>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white">85-100 Hijau</span>
-          <span className="px-2 py-0.5 rounded-full bg-blue-500 text-white">75-84 Biru</span>
-          <span className="px-2 py-0.5 rounded-full bg-yellow-400 text-slate-950">65-74 Kuning</span>
-          <span className="px-2 py-0.5 rounded-full bg-orange-500 text-white">50-64 Oranye</span>
-          <span className="px-2 py-0.5 rounded-full bg-red-600 text-white">&lt;50 Merah</span>
+          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white">85-100</span>
+          <span className="px-2 py-0.5 rounded-full bg-blue-500 text-white">75-84</span>
+          <span className="px-2 py-0.5 rounded-full bg-yellow-400 text-slate-950">65-74</span>
+          <span className="px-2 py-0.5 rounded-full bg-orange-500 text-white">50-64</span>
+          <span className="px-2 py-0.5 rounded-full bg-red-600 text-white">&lt;50</span>
         </div>
       </div>
 
       <div className="space-y-3">
         {filtered.map((rec) => {
-          const band = getScoreColorBand(rec.scorePct);
+          const band = getScoreColorBand(rec.scorePct, lang);
           return (
             <div
               key={rec.id}
@@ -444,7 +488,7 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
                     {rec.category}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    Level: {rec.level}
+                    Level: {rec.levelLabel}
                   </span>
                   <span className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
                     {rec.title}
@@ -453,7 +497,7 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1 font-semibold">
-                    <span>🎯 KKM {rec.kkm}%:</span>
+                    <span>KKM {rec.kkm}%:</span>
                     <span
                       className={
                         rec.passed
@@ -461,13 +505,12 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
                           : "text-rose-600 dark:text-rose-400 font-extrabold"
                       }
                     >
-                      {rec.passed ? "Lulus" : "Belum Lulus"}
+                      {rec.passed
+                        ? isEn ? "Passed" : "Lulus"
+                        : isEn ? "Not Passed" : "Belum Lulus"}
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span>📅</span>
-                    <span>{rec.dateFormatted}</span>
-                  </span>
+                  <span>{rec.dateFormatted}</span>
                   <span className="text-slate-400 dark:text-slate-500">({rec.rawScoreText})</span>
                 </div>
               </div>
@@ -486,7 +529,9 @@ export default function StatsAnalyticsPage({ history = [], onBack }) {
 
         {filtered.length === 0 && (
           <div className="rounded-2xl p-10 text-center bg-slate-50 dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 text-sm text-slate-500 dark:text-slate-400">
-            Tidak ada riwayat pengerjaan yang cocok dengan filter tersebut.
+            {isEn
+              ? "No practice history matches the selected filter."
+              : "Tidak ada riwayat pengerjaan yang cocok dengan filter tersebut."}
           </div>
         )}
       </div>

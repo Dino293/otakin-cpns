@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { t } from "../utils/i18n";
 
 const AVATAR_STYLES = ["bottts-neutral", "adventurer", "fun-emoji", "avataaars"];
@@ -37,6 +37,7 @@ export default function ProfileModal({
   lang = "id",
   onProfileUpdated,
 }) {
+  const isEn = lang === "en";
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [newPassword, setNewPassword] = useState("");
@@ -77,10 +78,16 @@ export default function ProfileModal({
     setMsg({ type: "", text: "" });
 
     if (!fullName.trim()) {
-      return setMsg({ type: "error", text: "Nama lengkap tidak boleh kosong." });
+      return setMsg({
+        type: "error",
+        text: isEn ? "Full name cannot be empty." : "Nama lengkap tidak boleh kosong.",
+      });
     }
     if (newPassword && newPassword.length < 6) {
-      return setMsg({ type: "error", text: "Password baru minimal 6 karakter." });
+      return setMsg({
+        type: "error",
+        text: isEn ? "New password must be at least 6 characters." : "Password baru minimal 6 karakter.",
+      });
     }
 
     setLoading(true);
@@ -102,7 +109,7 @@ export default function ProfileModal({
       const data = await res.json();
       const isOk = data.success === true || data.status === "success";
       if (!res.ok || !isOk) {
-        throw new Error(data.message || "Gagal menyimpan profil.");
+        throw new Error(data.message || (isEn ? "Failed to save profile." : "Gagal menyimpan profil."));
       }
 
       const updated = {
@@ -112,7 +119,10 @@ export default function ProfileModal({
       };
       onProfileUpdated(updated);
       setNewPassword("");
-      setMsg({ type: "success", text: "Profil berhasil diperbarui!" });
+      setMsg({
+        type: "success",
+        text: isEn ? "Profile updated successfully." : "Profil berhasil diperbarui.",
+      });
     } catch (err) {
       setMsg({ type: "error", text: err.message });
     } finally {
@@ -121,13 +131,20 @@ export default function ProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {t(lang, "profile")}
           </h2>
           <button
+            type="button"
             onClick={onClose}
             className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
           >
@@ -135,7 +152,7 @@ export default function ProfileModal({
           </button>
         </div>
 
-        {/* Banner Profil Gaya Game + Avatar Animasi */}
+        {/* Banner Profil + Avatar */}
         <div className={`rounded-2xl p-5 mb-5 bg-gradient-to-br ${activeBg.gradient} text-white flex flex-col items-center shadow-md`}>
           <img
             src={avatarUrl}
@@ -144,21 +161,21 @@ export default function ProfileModal({
           />
           <p className="mt-2 font-bold text-base">{fullName || user.full_name}</p>
           <p className="text-xs text-white/85">
-            XP: {user.total_xp || 0} · Streak: {user.streak_days || 0} hari
+            XP: {user.total_xp || 0} · Streak: {user.streak_days || 0} {t(lang, "days")}
           </p>
           <button
             type="button"
             onClick={generateNewAvatar}
             className="mt-3 px-4 py-1.5 rounded-full text-xs font-semibold bg-white/20 hover:bg-white/30 text-white border border-white/40 transition cursor-pointer"
           >
-            Acak Avatar Animasi
+            {isEn ? "Randomize Avatar" : "Acak Avatar Animasi"}
           </button>
         </div>
 
-        {/* Pilihan Foto Avatar Animasi */}
+        {/* Pilihan Avatar */}
         <div className="mb-4">
           <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-            Pilih Avatar Animasi
+            {isEn ? "Choose Avatar" : "Pilih Avatar Animasi"}
           </label>
           <div className="grid grid-cols-4 gap-2">
             {AVATAR_PRESETS.map((preset) => (
@@ -185,10 +202,10 @@ export default function ProfileModal({
           </div>
         </div>
 
-        {/* Pilihan Background Profil Gaya Game */}
+        {/* Pilihan Background Profil */}
         <div className="mb-5">
           <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-            Pilih Background Profil
+            {isEn ? "Profile Background" : "Pilih Background Profil"}
           </label>
           <div className="grid grid-cols-4 gap-2">
             {PROFILE_BACKGROUNDS.map((bg) => (
@@ -226,7 +243,7 @@ export default function ProfileModal({
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              NIK (Terkunci)
+              {isEn ? "NIK (Locked)" : "NIK (Terkunci)"}
             </label>
             <input
               type="text"
@@ -238,21 +255,21 @@ export default function ProfileModal({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Nama Lengkap
+              {isEn ? "Full Name" : "Nama Lengkap"}
             </label>
             <input
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Masukkan nama lengkap"
+              placeholder={isEn ? "Enter full name" : "Masukkan nama lengkap"}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Email Google Play (Opsional)
+              {isEn ? "Email (Optional)" : "Email (Opsional)"}
             </label>
             <input
               type="email"
@@ -265,13 +282,15 @@ export default function ProfileModal({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Ganti Password (Kosongkan jika tidak diubah)
+              {isEn
+                ? "Change Password (Leave blank to keep current)"
+                : "Ganti Password (Kosongkan jika tidak diubah)"}
             </label>
             <input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimal 6 karakter"
+              placeholder={isEn ? "Minimum 6 characters" : "Minimal 6 karakter"}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
@@ -281,7 +300,7 @@ export default function ProfileModal({
             disabled={loading}
             className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white font-semibold text-sm transition cursor-pointer"
           >
-            {loading ? "Menyimpan..." : t(lang, "save")}
+            {loading ? (isEn ? "Saving..." : "Menyimpan...") : t(lang, "save")}
           </button>
         </form>
       </div>

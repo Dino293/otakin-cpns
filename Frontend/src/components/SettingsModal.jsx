@@ -1,4 +1,3 @@
-import React from "react";
 import { LANGUAGES, t } from "../utils/i18n";
 
 export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs }) {
@@ -7,7 +6,7 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
   const lang = prefs?.lang || "id";
   const textSize = prefs?.textSize || (prefs?.largeText ? "lg" : "md");
   const lofiOn = Boolean(prefs?.lofi);
-  const lofiVolume = prefs?.lofiVolume ?? 0.25;
+  const lofiVolume = prefs?.lofiVolume ?? 0.65;
 
   const setTextSize = (size) => {
     onUpdatePrefs({
@@ -54,7 +53,7 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
                     : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                 }`}
               >
-                {t(lang, "light")}
+                {t(lang, "lightMode")}
               </button>
               <button
                 type="button"
@@ -65,7 +64,7 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
                     : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                 }`}
               >
-                {t(lang, "dark")}
+                {t(lang, "darkMode")}
               </button>
             </div>
           </div>
@@ -73,7 +72,7 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
           {/* Toggle Efek Suara */}
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              {t(lang, "sound")}
+              {t(lang, "soundEffects")}
             </span>
             <input
               type="checkbox"
@@ -83,15 +82,15 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
             />
           </div>
 
-          {/* Musik Fokus Lo-Fi (Web Audio) */}
+          {/* Musik Fokus Lo-Fi */}
           <div className="py-2 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <div>
                 <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  🎧 Musik Fokus Lo-Fi
+                  {t(lang, "lofiMusic")}
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Instrumen chill bebas copyright (Web Audio)
+                  {t(lang, "lofiDesc")}
                 </span>
               </div>
               <input
@@ -105,12 +104,12 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
             {lofiOn && (
               <div className="flex items-center gap-3 pt-1">
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Volume
+                  {t(lang, "volume")}
                 </span>
                 <input
                   type="range"
                   min="0.05"
-                  max="0.8"
+                  max="1"
                   step="0.05"
                   value={lofiVolume}
                   onChange={(e) =>
@@ -125,16 +124,16 @@ export default function SettingsModal({ isOpen, onClose, prefs, onUpdatePrefs })
             )}
           </div>
 
-          {/* Pilihan Ukuran Teks (3 Level: Kecil, Sedang, Besar) */}
+          {/* Pilihan Ukuran Teks (3 Level) */}
           <div className="py-2 border-b border-slate-100 dark:border-slate-800">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              {t(lang, "largeText")} (3 Ukuran)
+              {t(lang, "textSize")}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: "sm", label: "Kecil" },
-                { id: "md", label: "Sedang" },
-                { id: "lg", label: "Besar" },
+                { id: "sm", label: t(lang, "sizeSmall") },
+                { id: "md", label: t(lang, "sizeNormal") },
+                { id: "lg", label: t(lang, "sizeLarge") },
               ].map((sz) => (
                 <button
                   key={sz.id}

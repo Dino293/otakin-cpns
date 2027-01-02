@@ -1,18 +1,28 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { findBestAnswer } from "../utils/chatbotKnowledge";
 
-const QUICK_QUESTIONS = [
+const QUICK_QUESTIONS_ID = [
   "Aturan SKD 110 soal",
   "Berapa Passing Grade?",
   "Kenapa tombol Back dikunci?",
   "Cara ganti tema & bahasa",
 ];
 
-export default function HelpChatbotModal({ isOpen, onClose }) {
+const QUICK_QUESTIONS_EN = [
+  "110-question SKD rules",
+  "What is the Passing Grade?",
+  "Why is the Back button locked?",
+  "How to change theme & language",
+];
+
+export default function HelpChatbotModal({ isOpen, onClose, lang = "id" }) {
+  const isEn = lang === "en";
   const [messages, setMessages] = useState([
     {
       sender: "bot",
-      text: "Halo! Ada yang bisa saya bantu? Pilih pertanyaan cepat di bawah atau ketik langsung.",
+      text: isEn
+        ? "Hello! How can I help you? Pick a quick question below or type your question."
+        : "Halo! Ada yang bisa saya bantu? Pilih pertanyaan cepat di bawah atau ketik langsung.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -23,6 +33,8 @@ export default function HelpChatbotModal({ isOpen, onClose }) {
   }, [messages, isOpen]);
 
   if (!isOpen) return null;
+
+  const quickQuestions = isEn ? QUICK_QUESTIONS_EN : QUICK_QUESTIONS_ID;
 
   const sendMessage = (textToSend) => {
     const clean = (textToSend ?? input).trim();
@@ -43,19 +55,28 @@ export default function HelpChatbotModal({ isOpen, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md h-[85vh] max-h-[620px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md h-[85vh] max-h-[620px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-5 py-3.5 bg-emerald-600 text-white flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-base">Asisten & Bantuan</h2>
+            <h2 className="font-bold text-base">
+              {isEn ? "Help & Assistant" : "Asisten & Bantuan"}
+            </h2>
             <p className="text-xs text-emerald-100">Chatbot OtakinCPNS</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-sm font-semibold px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
           >
-            Tutup
+            {isEn ? "Close" : "Tutup"}
           </button>
         </div>
 
@@ -82,7 +103,7 @@ export default function HelpChatbotModal({ isOpen, onClose }) {
 
         {/* Tombol Pertanyaan Cepat */}
         <div className="px-3 py-2 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex gap-1.5 overflow-x-auto">
-          {QUICK_QUESTIONS.map((q) => (
+          {quickQuestions.map((q) => (
             <button
               key={q}
               type="button"
@@ -103,21 +124,23 @@ export default function HelpChatbotModal({ isOpen, onClose }) {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ketik pertanyaan kamu..."
+            placeholder={isEn ? "Type your question..." : "Ketik pertanyaan kamu..."}
             className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <button
             type="submit"
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
           >
-            Kirim
+            {isEn ? "Send" : "Kirim"}
           </button>
         </form>
 
-        {/* Layanan Aduan ke Admin (WA & Email) */}
+        {/* Layanan Aduan ke Admin */}
         <div className="px-4 py-3 bg-slate-100 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-700">
           <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2 text-center">
-            Punya keluhan atau kendala? Hubungi Admin langsung:
+            {isEn
+              ? "Need further help? Contact Admin directly:"
+              : "Punya keluhan atau kendala? Hubungi Admin langsung:"}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <a
